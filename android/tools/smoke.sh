@@ -1,0 +1,54 @@
+#!/bin/bash
+# Emulator check: start DragWheel, share a picture to it, use a few tools; print what's on screen.
+# Fails when the app crashes or a tool doesn't make its file.
+set -u
+P=io.github.ilukezippo.dragwheel
+D=/sdcard/Download
+fail=0
+
+screen() {   # the texts on screen, one line
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | sed 's/text="//;s/"$//' | tr '\n' '|'
+  echo
+}
+tap() {      # tap the thing showing this text (the last one: a dialog's button rather than its title)
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  b=$(adb shell cat /sdcard/ui.xml | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+')
+  if [ -z "$b" ]; then echo "!! no \"$1\" on screen"; fail=1; return; fi
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  sleep 3
+}
+alive() { adb shell pidof $P >/dev/null || { echo "!! app not running ($1)"; fail=1; }; }
+expect() { adb shell "ls \"$1\"" >/dev/null 2>&1 && echo "ok: $1" || { echo "!! missing $1"; fail=1; }; }
+
+adb install -r apk/*.apk
+adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
+adb shell screencap -p $D/test.png
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$D/test.png >/dev/null
+adb logcat -c
+
+echo "== file manager"
+adb shell am start -W -n $P/.MainActivity; sleep 8; alive start; screen
+tap "Downloads"; screen
+
+echo "== share a picture"
+adb shell am start -W -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM file://$D/test.png -n $P/.OpenActivity
+sleep 6; alive share; screen
+tap "WebP"; sleep 3; screen; expect "$D/test.webp"; tap "Done"
+tap "Rotate right"; sleep 3; expect "$D/test (rotated).png"; tap "Done"
+tap "PDF"; sleep 3; expect "$D/test.pdf"; tap "Done"
+tap "Compress"; tap "Compress"; sleep 3; screen; expect "$D/test (compressed).jpg"; tap "Done"
+tap "Remove location"; sleep 3; expect "$D/test (no location).png"; tap "Done"
+tap "Compress to ZIP"; sleep 3; expect "$D/test.zip"; tap "Done"
+echo "== crop & resize"
+tap "Crop & resize"; sleep 4; screen; tap "1:1"; tap "Save copy"; sleep 4; screen; expect "$D/test (edited).png"; tap "Done"
+
+echo "== open a ZIP"
+adb shell am start -W -a android.intent.action.VIEW -d file://$D/test.zip -t application/zip -n $P/.OpenActivity
+sleep 5; screen; tap "Extract"; sleep 3; expect "$D/test/test.png"
+alive end
+
+adb logcat -d > logcat.txt
+if grep -q "FATAL EXCEPTION" logcat.txt; then grep -A30 "FATAL EXCEPTION" logcat.txt; fail=1; fi
+[ $fail = 0 ] && echo "SMOKE OK" || { echo "SMOKE FAILED"; exit 1; }
