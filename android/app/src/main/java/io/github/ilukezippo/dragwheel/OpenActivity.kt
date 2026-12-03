@@ -1,0 +1,42 @@
+package io.github.ilukezippo.dragwheel
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import io.github.ilukezippo.dragwheel.ui.App
+import io.github.ilukezippo.dragwheel.ui.DragWheelTheme
+
+/** A file opened with DragWheel ("Open with") or shared to it from any app: straight to what you can do with it. */
+class OpenActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val items = sourcesOf(intent)
+        setContent { DragWheelTheme { App(opened = items, onClose = { finish() }) } }
+    }
+
+    private fun sourcesOf(i: Intent): List<Src> {
+        val uris = mutableListOf<Uri>()
+        when (i.action) {
+            Intent.ACTION_VIEW -> i.data?.let { uris += it }
+            Intent.ACTION_SEND -> streamExtra(i)?.let { uris += it }
+            Intent.ACTION_SEND_MULTIPLE -> uris += streamListExtra(i)
+        }
+        if (uris.isEmpty()) i.clipData?.let { c -> for (k in 0 until c.itemCount) c.getItemAt(k).uri?.let { uris += it } }
+        return uris.distinct().mapNotNull { runCatching { Src.from(this, it, i.type) }.getOrNull() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun streamExtra(i: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else i.getParcelableExtra(Intent.EXTRA_STREAM)
+
+    @Suppress("DEPRECATION")
+    private fun streamListExtra(i: Intent): List<Uri> =
+        (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+         else i.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
+}

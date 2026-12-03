@@ -1,0 +1,74 @@
+name: Android app
+
+# DragWheel for Android lives in android/. Every change builds the APK (kept as a download on the run);
+# on main, a new versionName is published as its own release "android-v…", never marked "Latest"
+# (the Windows app's updater reads the latest release).
+on:
+  push:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Signing key
+        # kept in the repository's secrets (Settings → Secrets → Actions); without it the APK uses a debug key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dragwheel.jks"
+            echo "DW_KEYSTORE=$RUNNER_TEMP/dragwheel.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is signed with a debug key"
+          fi
+
+      - name: Build and test
+        env:
+          DW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle -p android --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Name the APK
+        id: apk
+        run: |
+          ver=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          cp android/app/build/outputs/apk/release/app-release.apk "DragWheel-Android-$ver.apk"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "file=DragWheel-Android-$ver.apk" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.file }}
+          path: ${{ steps.apk.outputs.file }}
+
+      - name: Release (main only, once per version)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          tag="android-v${{ steps.apk.outputs.ver }}"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 0; fi
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Not releasing an APK signed with a debug key"; exit 1; fi
+          awk -v v="${{ steps.apk.outputs.ver }}" '$0 ~ "^## " v {f=1; next} /^## /{f=0} f' android/CHANGELOG.md > notes.md
+          gh release create "$tag" "${{ steps.apk.outputs.file }}" --latest=false \
+            --title "DragWheel for Android ${{ steps.apk.outputs.ver }}" --notes-file notes.md --target "$GITHUB_SHA"
