@@ -310,7 +310,7 @@ private fun Preview(s: Src) {
     when (s.kind) {
         Kind.IMAGE -> AsyncImage(
             model = (s as? Src.OnDisk)?.file ?: (s as Src.Shared).uri, contentDescription = s.name,
-            contentScale = ContentScale.Fit, modifier = box.heightIn(max = 380.dp),
+            contentScale = ContentScale.Fit, modifier = box.heightIn(max = 260.dp),
         )
         Kind.VIDEO -> {
             var playing by remember { mutableStateOf(false) }
@@ -373,7 +373,7 @@ private fun Preview(s: Src) {
             }
             Column(box, horizontalAlignment = Alignment.CenterHorizontally) {
                 page?.let { (bmp, n) ->
-                    Image(bmp.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 380.dp), contentScale = ContentScale.Fit)
+                    Image(bmp.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 260.dp), contentScale = ContentScale.Fit)
                     Text("$n page${if (n == 1) "" else "s"}", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
                 } ?: FileThumb(null, s, 72.dp)
             }
@@ -392,7 +392,7 @@ private fun Preview(s: Src) {
                     }.getOrDefault("")
                 }
             }
-            Text(text, box.heightIn(max = 380.dp).padding(14.dp), fontFamily = FontFamily.Monospace,
+            Text(text, box.heightIn(max = 260.dp).padding(14.dp), fontFamily = FontFamily.Monospace,
                 style = MaterialTheme.typography.bodySmall)
         }
         else -> Row(box.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

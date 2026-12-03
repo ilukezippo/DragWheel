@@ -11,9 +11,14 @@ screen() {   # the texts on screen, one line
   adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | sed 's/text="//;s/"$//' | tr '\n' '|'
   echo
 }
-tap() {      # tap the thing showing this text (the last one: a dialog's button rather than its title)
+find() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  b=$(adb shell cat /sdcard/ui.xml | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+')
+  adb shell cat /sdcard/ui.xml | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+'
+}
+tap() {      # tap the thing showing this text (the last one: a dialog's button rather than its title); scroll to it
+  b=$(find "$1")
+  for k in 1 2 3; do [ -n "$b" ] && break; adb shell input swipe 540 1700 540 900 300; sleep 1; b=$(find "$1"); done
+  for k in 1 2 3; do [ -n "$b" ] && break; adb shell input swipe 540 700 540 1700 300; sleep 1; b=$(find "$1"); done
   if [ -z "$b" ]; then echo "!! no \"$1\" on screen"; fail=1; return; fi
   set -- $b
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
