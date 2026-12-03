@@ -952,7 +952,7 @@ def export_settings(path):
     vals["wheel_anim_close"] = wheel_anim_close()
     data = {"app": APP, "version": VERSION, "settings": vals,
             "windows": {"startup": winsys.startup_enabled(), "menu": winsys.context_menu_enabled(),
-                        "sendto": winsys.sendto_enabled(), "full_menu": winsys.full_menu_enabled()}}
+                        "sendto": winsys.sendto_enabled(), "classic_menu": winsys.classic_menu_enabled()}}
     try:
         data["my_slices"] = my_slices_file().read_text(encoding="utf-8")
     except OSError:
@@ -981,9 +981,10 @@ def import_settings(path) -> int:
                                     paste_label=tr("Save clipboard image here"), link_label=tr("Paste link to Float"),
                                     float_label=tr("Open Float"), qr_label=tr("Read QR code on screen"),
                                     note_label=tr("New sticky note"), sendto=bool(win.get("sendto", winsys.sendto_enabled())))
-        if "full_menu" in win and bool(win["full_menu"]) != winsys.full_menu_enabled():
-            winsys.set_full_menu(bool(win["full_menu"]))
-            winsys.restart_explorer()
+        classic = win.get("classic_menu", win.get("full_menu"))     # (full_menu: settings saved by 1.2.3)
+        if classic is not None and winsys.windows_11() and winsys.classic_menu_needs(bool(classic)):
+            winsys.set_classic_menu(bool(classic))
+            threading.Thread(target=winsys.restart_explorer, daemon=True).start()
     except Exception as e:
         winsys.log(f"import: Windows settings: {e}")
     return len(data["settings"])
@@ -1103,7 +1104,7 @@ class SettingsDialog(QDialog):
             "link_stops": self.link_stops.isChecked(),
             "finish_anim": self.finish_anim.isChecked(),
             "finish_sound": self.finish_sound.isChecked(),
-            "full_menu": self.full_menu.isChecked() if self.full_menu is not None else False,
+            "classic_menu": self.classic_menu.isChecked() if self.classic_menu is not None else False,
             "media_osd_when": self.media_osd_when.currentData(),
         }
 
@@ -1146,7 +1147,7 @@ class SettingsDialog(QDialog):
             "peek": s.value("peek", "true") == "true",
             "finish_anim": s.value("finish_anim", "true") == "true",
             "finish_sound": s.value("finish_sound", "true") == "true",
-            "full_menu": winsys.full_menu_enabled(),
+            "classic_menu": winsys.classic_menu_enabled(),
             "media_osd_when": s.value("media_osd_when", "unfocused"),
         }
 
@@ -1577,18 +1578,17 @@ class SettingsDialog(QDialog):
         self.sendto.setChecked(st["sendto"])
         v.addWidget(self.sendto)
         if winsys.windows_11():
-            self.full_menu = SwitchBox(tr("Use the full right-click menu (like Windows 10)"))
-            self.full_menu.setChecked(st["full_menu"])
-            v.addWidget(self.full_menu)
-            lbl = QLabel(tr("Windows 11's short menu only lets in apps installed as signed packages, so {app} sits under "
-                            "“Show more options”. This turns on Windows' full menu for your account, with {app} right in it. "
-                            "Explorer restarts to apply it.", app=APP))
+            self.classic_menu = SwitchBox(tr("Classic right-click menu (like Windows 10)"))
+            self.classic_menu.setChecked(st["classic_menu"])
+            v.addWidget(self.classic_menu)
+            lbl = QLabel(tr("Turn on to get the old right-click menu back, with everything in it and no “Show more "
+                            "options”. Turn off for Windows 11's short menu. File Explorer restarts when you press Save."))
             lbl.setWordWrap(True)
             lbl.setObjectName("dim")
             lbl.setContentsMargins(58, 0, 0, 0)
             v.addWidget(lbl)
         else:
-            self.full_menu = None
+            self.classic_menu = None
         lay.addWidget(g)
         lay.addStretch(1)
         return page
@@ -2131,12 +2131,12 @@ class SettingsDialog(QDialog):
                          ("cursor_busy", self.cursor_busy), ("float_link_stops", self.link_stops),
                          ("tick_sound", self.tick_sound), ("crash_reports", self.crash_reports)):
             s.setValue(key, "true" if box.isChecked() else "false")
-        if self.full_menu is not None and self.full_menu.isChecked() != winsys.full_menu_enabled():
+        if self.classic_menu is not None and winsys.classic_menu_needs(self.classic_menu.isChecked()):
             try:
-                winsys.set_full_menu(self.full_menu.isChecked())
-                winsys.restart_explorer()
+                winsys.set_classic_menu(self.classic_menu.isChecked())
+                threading.Thread(target=winsys.restart_explorer, daemon=True).start()   # (takes a few seconds)
             except Exception as e:
-                winsys.log(f"full menu: {e}")
+                winsys.log(f"classic menu: {e}")
         s.setValue("media_osd_when", self.media_osd_when.currentData())
         self.app.watcher.refresh_settings()
         engine.OUTPUT_DIR = (self.out.text().strip() or None) if mode == "folder" else None

@@ -147,40 +147,73 @@ def window_class(hwnd: int) -> str:
 # ----------------------------------------------------------------------------
 # Explorer selection
 # ----------------------------------------------------------------------------
-_FULL_MENU_KEY = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
+# Windows 11's classic right-click menu (the Windows 10 one, no "Show more options"), the way
+# github.com/DvirEzra/Restore-old-Right-click-Context-menu-in-Windows-11 does it: an empty InprocServer32
+# under these two CLSIDs, for this user only (HKCU), removed again to go back. Explorer restarts to see it.
+_CLASSIC_MENU_CLSIDS = ("{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}", "{51668040-5e31-4023-bbe3-149163bd80f1}")
 
 
-def full_menu_enabled() -> bool:
-    """Windows 11: is the full right-click menu (the Windows 10 one, no 'Show more options') turned on?"""
+def _classic_keys() -> list:
+    """Which of the two keys are there (1.2.3's switch only made the first one)."""
     if not IS_WIN:
-        return False
+        return [False, False]
     import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _FULL_MENU_KEY):
-            return True
-    except OSError:
-        return False
+    found = []
+    for clsid in _CLASSIC_MENU_CLSIDS:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\CLSID\{clsid}\InprocServer32"):
+                found.append(True)
+        except OSError:
+            found.append(False)
+    return found
 
 
-def set_full_menu(enabled: bool) -> None:
-    """Windows' own switch for the full right-click menu, for this user only. Explorer must restart to see it."""
+def classic_menu_enabled() -> bool:
+    return all(_classic_keys())
+
+
+def classic_menu_needs(enabled: bool) -> bool:
+    """True when the switch's state differs from the registry (a half-set menu counts as different both ways)."""
+    keys = _classic_keys()
+    return not all(keys) if enabled else any(keys)
+
+
+def set_classic_menu(enabled: bool) -> None:
     import winreg
-    if enabled:
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _FULL_MENU_KEY) as k:
-            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "")
-    else:
-        for sub in (_FULL_MENU_KEY, _FULL_MENU_KEY.rsplit("\\", 1)[0]):
-            try:
-                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
-            except OSError:
-                pass
-    log(f"full right-click menu: {enabled}")
+    for clsid in _CLASSIC_MENU_CLSIDS:
+        key = rf"Software\Classes\CLSID\{clsid}"
+        if enabled:                                  # reg add "HKCU\...\{clsid}\InprocServer32" /f /ve
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key + r"\InprocServer32") as k:
+                winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "")
+        else:                                        # reg delete "HKCU\...\{clsid}" /f
+            _delete_tree(winreg.HKEY_CURRENT_USER, key)
+    log(f"classic right-click menu: {enabled} (now {classic_menu_enabled()})")
+
+
+def _explorer_running() -> bool:
+    import subprocess
+    r = subprocess.run(["tasklist", "/fi", "imagename eq explorer.exe", "/nh"], capture_output=True,
+                       creationflags=0x08000000)
+    return b"explorer.exe" in r.stdout.lower()
 
 
 def restart_explorer() -> None:
+    """End Windows Explorer and start it again (taskbar, desktop and folders), like Task Manager's Restart.
+    Windows usually starts it again by itself; if it hasn't after a few seconds, we start it."""
     import subprocess
+    import time
     subprocess.run(["taskkill", "/f", "/im", "explorer.exe"], capture_output=True, creationflags=0x08000000)
+    for _ in range(20):                              # wait for it to be gone (up to 2 s)
+        if not _explorer_running():
+            break
+        time.sleep(0.1)
+    for _ in range(30):                              # Windows' own restart (up to 3 s)
+        time.sleep(0.1)
+        if _explorer_running():
+            log("explorer restarted by Windows")
+            return
     subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe")])
+    log("explorer started again")
 
 
 def windows_11() -> bool:
