@@ -49,7 +49,7 @@ tap "Compress"; tap "Compress"; sleep 3; screen; expect "$D/test (compressed).jp
 tap "Remove location"; sleep 3; expect "$D/test (no location).png"; tap "Done"
 tap "Compress to ZIP"; sleep 3; expect "$D/test.zip"; tap "Done"
 echo "== crop & resize"
-tap "Crop & resize"; sleep 4; screen; tap "1:1"; tap "Save copy"; sleep 4; screen; expect "$D/test (edited).png"; tap "Done"
+tap "Crop &amp; resize"; sleep 4; screen; tap "1:1"; tap "Save copy"; sleep 4; screen; expect "$D/test (edited).png"; tap "Done"
 
 echo "== open a ZIP"
 adb shell am start -W -a android.intent.action.VIEW -d file://$D/test.zip -t application/zip -n $P/.OpenActivity
