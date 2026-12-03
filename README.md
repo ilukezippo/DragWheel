@@ -45,6 +45,14 @@
 
 ---
 
+## DragWheel for Android
+
+DragWheel on your phone: a **file manager that converts and edits**. Browse your storage, or open or share any file to DragWheel from another app, and pick what to do with it: pictures to JPG, PNG, WebP or PDF, crop & resize with printable photo sizes, rotate, compress, remove the location, ZIP and unzip. Video, music and PDF tools are coming next.
+
+<p align="center"><a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.0/DragWheel-Android-1.0.0.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-ff8c1a?style=for-the-badge&logo=android&logoColor=white" alt="Download DragWheel for Android"></a></p>
+
+Android 9 or newer. Its source is in [android/](android), with its own [changelog](android/CHANGELOG.md).
+
 ## Why
 
 Converting a file usually means opening an app or uploading it to a website you don't control. DragWheel puts a radial menu right under your cursor **while you are already dragging the file**, so converting a HEIC photo to JPG, compressing a video, or turning a folder into a 7z takes one gesture, and everything happens on your own PC.
