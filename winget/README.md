@@ -18,4 +18,4 @@ For later versions, copy the folder to the new version number and change `Packag
 `InstallerUrl`, `InstallerSha256` and `ReleaseDate`. The SHA-256 is shown next to the installer on the GitHub release page.
 
 Shortcut: the `wingetcreate` tool does all of this from one command:
-`wingetcreate update ilukezippo.DragWheel --version 1.2.0 --urls <installer url> --submit`
+`wingetcreate update ilukezippo.DragWheel --version 1.2.4 --urls <installer url> --submit`
