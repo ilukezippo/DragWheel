@@ -17,8 +17,8 @@ find() {
 }
 tap() {      # tap the thing showing this text (the last one: a dialog's button rather than its title); scroll to it
   b=$(find "$1")
-  for k in 1 2 3; do [ -n "$b" ] && break; adb shell input swipe 540 1700 540 900 300; sleep 1; b=$(find "$1"); done
-  for k in 1 2 3; do [ -n "$b" ] && break; adb shell input swipe 540 700 540 1700 300; sleep 1; b=$(find "$1"); done
+  for k in 1 2 3 4; do [ -n "$b" ] && break; adb shell input swipe $X $((H*3/4)) $X $((H/3)) 400; sleep 1; b=$(find "$1"); done
+  for k in 1 2 3 4 5 6; do [ -n "$b" ] && break; adb shell input swipe $X $((H/3)) $X $((H*3/4)) 400; sleep 1; b=$(find "$1"); done
   if [ -z "$b" ]; then echo "!! no \"$1\" on screen"; fail=1; return; fi
   set -- $b
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
@@ -28,6 +28,8 @@ alive() { adb shell pidof $P >/dev/null || { echo "!! app not running ($1)"; fai
 expect() { adb shell "ls \"$1\"" >/dev/null 2>&1 && echo "ok: $1" || { echo "!! missing $1"; fail=1; }; }
 
 adb install -r apk/*.apk
+read W H < <(adb shell wm size | grep -o '[0-9]\+x[0-9]\+' | tail -1 | tr x ' ')
+X=$((W/2)); echo "screen $W x $H"
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell screencap -p $D/test.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$D/test.png >/dev/null
