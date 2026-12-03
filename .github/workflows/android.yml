@@ -72,3 +72,35 @@ jobs:
           awk -v v="${{ steps.apk.outputs.ver }}" '$0 ~ "^## " v {f=1; next} /^## /{f=0} f' android/CHANGELOG.md > notes.md
           gh release create "$tag" "${{ steps.apk.outputs.file }}" --latest=false \
             --title "DragWheel for Android ${{ steps.apk.outputs.ver }}" --notes-file notes.md --target "$GITHUB_SHA"
+
+  # Start the app on an Android emulator: the file manager, then a picture shared to it. Fails on a crash.
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apk
+          merge-multiple: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r apk/*.apk
+            P=io.github.ilukezippo.dragwheel; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow; adb logcat -c; adb shell am start -W -n $P/.MainActivity; sleep 10; adb shell screencap -p /sdcard/Download/shot-main.png; adb shell pidof $P || echo "NOT RUNNING after start"
+            adb shell am start -W -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM file:///sdcard/Download/shot-main.png -n $P/.OpenActivity; sleep 8; adb shell screencap -p /sdcard/Download/shot-share.png; adb shell pidof $P || echo "NOT RUNNING after share"
+            adb pull /sdcard/Download/shot-main.png . ; adb pull /sdcard/Download/shot-share.png . ; adb logcat -d > logcat.txt; grep -A25 "FATAL EXCEPTION" logcat.txt && exit 1 || echo "no crash"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-check
+          path: |
+            shot-*.png
+            logcat.txt
