@@ -43,6 +43,7 @@ from i18n import tr
 
 APP = "DragWheel"
 DONATE_URL = "https://buymeacoffee.com/ilukezippo"
+WEBSITE_URL = "https://ilukezippo.github.io/"          # all of ilukezippo's apps
 VERSION = "1.2.4"
 
 ACCENT = QColor("#ff8a00")

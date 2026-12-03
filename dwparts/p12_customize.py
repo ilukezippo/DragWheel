@@ -1785,7 +1785,11 @@ class SettingsDialog(QDialog):
         tag.setWordWrap(True)
         made = QLabel(tr("Made by {who}", who="<b>ilukezippo</b> (BoYaqoub)"))
         made.setTextFormat(Qt.RichText)
-        for w in (name, ver, tag, made):
+        site = QLabel(f'<a href="{WEBSITE_URL}">ilukezippo.github.io</a>')
+        site.setTextFormat(Qt.RichText)
+        site.setOpenExternalLinks(True)
+        site.setToolTip(tr("More free apps by ilukezippo"))
+        for w in (name, ver, tag, made, site):
             col.addWidget(w)
         head.addLayout(col, 1)
         lay.addLayout(head)
@@ -1808,7 +1812,13 @@ class SettingsDialog(QDialog):
         issues.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(updater.REPO_URL + "/issues")))
         btns.addWidget(donate)
         btns.addWidget(gh)
+        more = QPushButton("🧩  " + tr("More apps"))
+        more.setObjectName("link")
+        more.setCursor(Qt.PointingHandCursor)
+        more.setToolTip(tr("More free apps by ilukezippo") + "\n" + WEBSITE_URL)
+        more.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(WEBSITE_URL)))
         btns.addWidget(issues)
+        btns.addWidget(more)
         btns.addStretch(1)
         lay.addLayout(btns)
 
