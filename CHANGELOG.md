@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.4 — not released yet
+## 1.2.4 — December 2026
 
 ### Changed
 - Settings → Right-click menu: **Classic right-click menu (like Windows 10)** replaces *Use the full right-click menu*, which didn't work on newer Windows 11. It sets both keys Windows needs (as in DvirEzra's Restore-old-Right-click-Context-menu-in-Windows-11), removes them when turned off, and restarts File Explorer when you press Save

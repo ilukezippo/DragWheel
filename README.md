@@ -70,6 +70,10 @@ Results are saved next to the original (`photo.webp`, `clip compressed.mp4`, …
 
 All keys can be changed in **Settings** (tray icon → Settings).
 
+## What's new in 1.2.4
+
+- **Classic right-click menu** (Settings → Right-click menu): one switch brings back Windows 10's full right-click menu on Windows 11, no more *Show more options*. File Explorer restarts when you press Save
+
 ## What's new in 1.2.3
 
 - **Sticky notes** on the desktop: right-click the desktop → DragWheel → *New sticky note*. They save as you type, come back when DragWheel starts, and can live in OneDrive or Google Drive to follow you to your other PCs
