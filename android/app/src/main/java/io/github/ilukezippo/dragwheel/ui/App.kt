@@ -65,7 +65,16 @@ sealed class Screen {
     data class Crop(val item: Src) : Screen()
     data class PdfPages(val item: Src) : Screen()
     data class PdfSign(val item: Src) : Screen()
+    data class View(val item: Src) : Screen()            // a file opened: picture, video, music, PDF, text
+    data class Trim(val item: Src) : Screen()
+    data class Meta(val item: Src) : Screen()
 }
+
+/** Files DragWheel shows itself; anything else opens on its tools page. */
+fun viewable(s: Src) = s.kind in setOf(io.github.ilukezippo.dragwheel.Kind.IMAGE, io.github.ilukezippo.dragwheel.Kind.VIDEO,
+    io.github.ilukezippo.dragwheel.Kind.AUDIO, io.github.ilukezippo.dragwheel.Kind.PDF, io.github.ilukezippo.dragwheel.Kind.TEXT)
+
+fun screenFor(items: List<Src>): Screen = items.singleOrNull()?.takeIf { viewable(it) }?.let { Screen.View(it) } ?: Screen.Files(items)
 
 /** A tool running: its name and progress, shown over everything until it's done. */
 class Jobs {
@@ -80,7 +89,7 @@ class Jobs {
 fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
     val ctx = LocalContext.current
     val stack = remember {
-        mutableStateListOf<Screen>(if (opened != null) Screen.Files(opened) else Screen.Browse(null))
+        mutableStateListOf<Screen>(if (opened != null) screenFor(opened) else Screen.Browse(null))
     }
     val jobs = remember { Jobs() }
     val scope = rememberCoroutineScope()
@@ -109,6 +118,7 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
         }
     }
 
+    val runner = remember { ToolRunner(::run) }
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -121,18 +131,25 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
                 jobs = jobs,
                 go = { d -> if (d == null) { stack.clear(); stack += Screen.Browse(null) } else stack += Screen.Browse(d) },
                 up = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
-                openFiles = { stack += Screen.Files(it) },
+                openFiles = { stack += screenFor(it) },
                 run = ::run,
             )
             is Screen.Files -> FilesScreen(
                 items = top.items,
                 jobs = jobs,
                 back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onClose?.invoke() },
-                crop = { stack += Screen.Crop(it) },
-                pdfPages = { stack += Screen.PdfPages(it) },
-                pdfSign = { stack += Screen.PdfSign(it) },
-                run = ::run,
+                open = { stack += it },
+                runner = runner,
             )
+            is Screen.View -> ViewerScreen(
+                item = top.item,
+                jobs = jobs,
+                back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onClose?.invoke() },
+                open = { stack += it },
+                runner = runner,
+            )
+            is Screen.Trim -> TrimScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
+            is Screen.Meta -> MetaScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.PdfPages -> PdfPagesScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.PdfSign -> PdfSignScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.Crop -> CropScreen(
@@ -143,6 +160,7 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
         }
     }
 
+    runner.Dialogs()
     jobs.running?.let { label ->
         AlertDialog(
             onDismissRequest = {},

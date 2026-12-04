@@ -103,34 +103,31 @@ import io.github.ilukezippo.dragwheel.humanSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private fun Src.uri(ctx: android.content.Context): Uri = when (this) {
+fun Src.uri(ctx: android.content.Context): Uri = when (this) {
     is Src.Shared -> uri
     is Src.OnDisk -> Storage.uriFor(ctx, file)
 }
 
 /** What you can do with one or more files: a preview, then the tools that fit them. */
+/** The tools page: for several files at once, or a file DragWheel can't show (ZIP, APK…). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FilesScreen(
     items: List<Src>,
     jobs: Jobs,
     back: () -> Unit,
-    crop: (Src) -> Unit,
-    pdfPages: (Src) -> Unit,
-    pdfSign: (Src) -> Unit,
-    run: (String, suspend ((Float) -> Unit) -> Done) -> Unit,
+    open: (Screen) -> Unit,
+    runner: ToolRunner,
 ) {
     val ctx = LocalContext.current
     val one = items.singleOrNull()
-    val allImages = items.isNotEmpty() && items.all { it.kind == Kind.IMAGE }
-    var dialog by remember { mutableStateOf<String?>(null) }      // "compress", "details", "delete"
+    val tools = remember(items) { toolsFor(ctx, items) }
+    var dialog by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Text(one?.name ?: "${items.size} files", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
+                title = { Text(one?.name ?: "${items.size} files", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
         },
@@ -143,123 +140,64 @@ fun FilesScreen(
                 items.take(5).forEach { FileThumb(null, it, 56.dp) }
                 if (items.size > 5) Text("+${items.size - 5}", Modifier.align(Alignment.CenterVertically))
             }
-
-            // the file itself
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (one != null) OutlinedButton(onClick = {
-                    runCatching { Storage.openWith(ctx, one.uri(ctx), one.mime) }
-                        .onFailure { Toast.makeText(ctx, "No app can open this", Toast.LENGTH_SHORT).show() }
-                }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, null); Spacer(Modifier.width(6.dp)); Text("Open with") }
-                OutlinedButton(onClick = {
-                    Storage.share(ctx, items.map { it.uri(ctx) }, if (one != null) one.mime else "*/*")
-                }) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Share") }
-                if (one != null) OutlinedButton(onClick = { dialog = "details" }) {
-                    Icon(Icons.Default.Info, null); Spacer(Modifier.width(6.dp)); Text("Details")
-                }
-                if (items.all { it is Src.OnDisk }) OutlinedButton(onClick = { dialog = "delete" }) {
-                    Icon(Icons.Default.Delete, null); Spacer(Modifier.width(6.dp)); Text("Delete")
-                }
-            }
-
-            if (allImages) {
-                Section("Convert to") {
-                    ImgFormat.entries.forEach { f ->
-                        Tool(Icons.Default.Transform, f.label) {
-                            run("Converting to ${f.label}…") { p -> Actions.convertImages(ctx, items, f, 92, p) }
-                        }
-                    }
-                    Tool(Icons.Default.PictureAsPdf, "PDF") {
-                        run("Making a PDF…") { Actions.makePdf(ctx, items) }
-                    }
-                }
-                Section("Edit") {
-                    if (one != null) Tool(Icons.Default.Crop, "Crop & resize") { crop(one) }
-                    Tool(Icons.AutoMirrored.Filled.RotateLeft, "Rotate left") { run("Rotating…") { p -> Actions.rotateFlip(ctx, items, "left", p) } }
-                    Tool(Icons.AutoMirrored.Filled.RotateRight, "Rotate right") { run("Rotating…") { p -> Actions.rotateFlip(ctx, items, "right", p) } }
-                    Tool(Icons.Default.Flip, "Flip ↔") { run("Flipping…") { p -> Actions.rotateFlip(ctx, items, "fliph", p) } }
-                    Tool(Icons.Default.Flip, "Flip ↕") { run("Flipping…") { p -> Actions.rotateFlip(ctx, items, "flipv", p) } }
-                }
-                Section("Smaller & private") {
-                    Tool(Icons.Default.Compress, "Compress") { dialog = "compress" }
-                    Tool(Icons.Default.LocationOff, "Remove location") {
-                        run("Removing location…") { p -> Actions.stripInfo(ctx, items, p) }
-                    }
-                }
-            }
-
-            val allPdfs = items.isNotEmpty() && items.all { it.kind == Kind.PDF }
-            if (allPdfs && one != null) {
-                Section("Edit PDF") {
-                    Tool(Icons.Default.GridView, "Pages") { pdfPages(one) }
-                    Tool(Icons.Default.Draw, "Sign") { pdfSign(one) }
-                    Tool(Icons.Default.CallSplit, "Split into pages") { run("Splitting…") { p -> PdfTools.split(ctx, one, p) } }
-                    Tool(Icons.Default.Compress, "Compress") { dialog = "pdfcompress" }
-                }
-                Section("Convert to") {
-                    ImgFormat.entries.filter { it != ImgFormat.WEBP }.forEach { f ->
-                        Tool(Icons.Default.Image, "${f.label} pictures") {
-                            run("Saving pages as ${f.label}…") { p -> PdfTools.toImages(ctx, one, f, null, p) }
-                        }
-                    }
-                    Tool(Icons.Default.TextFields, "Text (TXT)") { run("Reading the text…") { PdfTools.text(ctx, one) } }
-                }
-            }
-            if (allPdfs && one == null) Section("PDF") {
-                Tool(Icons.Default.MergeType, "Merge into one PDF") { run("Merging…") { p -> PdfTools.merge(ctx, items, p) } }
-            }
-
-            if (one != null && one.ext == "zip") Section("Archive") {
-                Tool(Icons.Default.Unarchive, "Extract") { run("Extracting…") { p -> Actions.unzip(ctx, one, p) } }
-            }
-            if (!(one != null && one.ext == "zip")) Section("Archive") {
-                Tool(Icons.Outlined.Archive, "Compress to ZIP") { run("Making a ZIP…") { p -> Actions.zip(ctx, items, p) } }
-            }
-
-            val later = items.map { it.kind }.distinct().filter { it in setOf(Kind.VIDEO, Kind.AUDIO) || (it == Kind.ARCHIVE) }
-                .filter { k -> !(k == Kind.ARCHIVE && items.all { it.ext == "zip" }) }
-            if (later.isNotEmpty()) Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Tools for " + later.joinToString(" and ") {
-                            when (it) { Kind.VIDEO -> "videos"; Kind.AUDIO -> "music"; Kind.PDF -> "PDFs"; else -> "7Z and RAR" }
-                        } + " are coming in the next updates: trim, convert, compress, merge and more.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+            FileButtons(items, onDetails = { dialog = "details" }, onDelete = { dialog = "delete" })
+            tools.groupBy { it.group }.forEach { (group, list) ->
+                Section(group) { list.forEach { tool -> Tool(tool.icon, tool.label) { runner.use(tool, open) } } }
             }
             Spacer(Modifier.height(24.dp))
         }
     }
+    FileDialogs(items, dialog, jobs, onClose = { dialog = null }, afterDelete = back)
+}
 
-    when (dialog) {
-        "pdfcompress" -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Compress PDF") },
-            text = { Text("Pages are redrawn as pictures, which makes scans and photo-heavy PDFs much smaller. " +
-                "The text can't be selected in the smaller copy; your original stays as it is.") },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = { dialog = null; one?.let { s -> run("Compressing…") { p -> PdfTools.compress(ctx, s, 150, 70, p) } } }) { Text("Good quality") }
-                    TextButton(onClick = { dialog = null; one?.let { s -> run("Compressing…") { p -> PdfTools.compress(ctx, s, 100, 55, p) } } }) { Text("Smallest") }
-                }
-            },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
-        )
-        "compress" -> CompressDialog(onDismiss = { dialog = null }) { q, pct ->
-            dialog = null
-            run("Compressing…") { p -> Actions.compressImages(ctx, items, q, pct, p) }
+/** Open with, Share, Details, Delete. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FileButtons(items: List<Src>, onDetails: () -> Unit, onDelete: () -> Unit) {
+    val ctx = LocalContext.current
+    val one = items.singleOrNull()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (one != null) OutlinedButton(onClick = { openWith(ctx, one) }) {
+            Icon(Icons.AutoMirrored.Filled.OpenInNew, null); Spacer(Modifier.width(6.dp)); Text("Open with")
         }
+        OutlinedButton(onClick = { shareAll(ctx, items) }) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Share") }
+        if (one != null) OutlinedButton(onClick = onDetails) { Icon(Icons.Default.Info, null); Spacer(Modifier.width(6.dp)); Text("Details") }
+        if (items.all { it is Src.OnDisk }) OutlinedButton(onClick = onDelete) {
+            Icon(Icons.Default.Delete, null); Spacer(Modifier.width(6.dp)); Text("Delete")
+        }
+    }
+}
+
+fun openWith(ctx: android.content.Context, s: Src) {
+    runCatching { Storage.openWith(ctx, s.uri(ctx), s.mime) }
+        .onFailure { Toast.makeText(ctx, "No app can open this", Toast.LENGTH_SHORT).show() }
+}
+
+fun shareAll(ctx: android.content.Context, items: List<Src>) =
+    Storage.share(ctx, items.map { it.uri(ctx) }, items.singleOrNull()?.mime ?: "*/*")
+
+/** "details" and "delete" for one or more files. */
+@Composable
+fun FileDialogs(items: List<Src>, dialog: String?, jobs: Jobs, onClose: () -> Unit, afterDelete: () -> Unit) {
+    val ctx = LocalContext.current
+    val one = items.singleOrNull()
+    when (dialog) {
         "details" -> one?.let { s ->
             var dims by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-            LaunchedEffect(s) { if (s.kind == Kind.IMAGE) dims = withContext(Dispatchers.IO) { ImageTools.size(ctx, s) } }
+            var length by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(s) {
+                withContext(Dispatchers.IO) {
+                    if (s.kind == Kind.IMAGE) dims = ImageTools.size(ctx, s)
+                    if (s.kind == Kind.VIDEO || s.kind == Kind.AUDIO) runCatching {
+                        val i = io.github.ilukezippo.dragwheel.MediaTools.info(ctx, s)
+                        length = DateUtils.formatElapsedTime(i.durationMs / 1000) +
+                            if (i.width > 0) "  ·  ${i.width} × ${i.height}" else ""
+                    }
+                }
+            }
             AlertDialog(
-                onDismissRequest = { dialog = null },
-                confirmButton = { TextButton(onClick = { dialog = null }) { Text("OK") } },
+                onDismissRequest = onClose,
+                confirmButton = { TextButton(onClick = onClose) { Text("OK") } },
                 title = { Text("Details") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -267,6 +205,7 @@ fun FilesScreen(
                         Detail("Size", humanSize(s.size))
                         Detail("Type", s.mime)
                         dims?.let { Detail("Picture", "${it.first} × ${it.second} px") }
+                        length?.let { Detail("Length", it) }
                         (s as? Src.OnDisk)?.file?.let { f ->
                             Detail("Modified", DateUtils.formatDateTime(ctx, f.lastModified(),
                                 DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR))
@@ -277,20 +216,20 @@ fun FilesScreen(
             )
         }
         "delete" -> AlertDialog(
-            onDismissRequest = { dialog = null },
+            onDismissRequest = onClose,
             title = { Text("Delete ${if (one != null) "\"${one.name}\"" else "${items.size} files"}?") },
             text = { Text("It's deleted for good: Android has no Recycle Bin for files.") },
             confirmButton = {
                 TextButton(onClick = {
-                    dialog = null
+                    onClose()
                     val files = items.mapNotNull { (it as? Src.OnDisk)?.file }
                     files.forEach { it.deleteRecursively() }
                     Storage.scan(ctx, *files.toTypedArray())
                     jobs.changed++
-                    back()
+                    afterDelete()
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
         )
     }
 }
@@ -305,7 +244,7 @@ private fun Detail(k: String, v: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold)
@@ -316,7 +255,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit) {
+fun Tool(icon: ImageVector, label: String, onClick: () -> Unit) {
     FilledTonalButton(onClick = onClick) {
         Icon(icon, null, Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
@@ -324,29 +263,9 @@ private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun CompressDialog(onDismiss: () -> Unit, onOk: (Int, Int) -> Unit) {
-    var quality by remember { mutableFloatStateOf(75f) }
-    var percent by remember { mutableFloatStateOf(100f) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Compress") },
-        text = {
-            Column {
-                Text("Quality: ${quality.toInt()}%  (75 is a good balance)")
-                Slider(quality, { quality = it }, valueRange = 30f..95f)
-                Text("Size: ${percent.toInt()}% of the original")
-                Slider(percent, { percent = it }, valueRange = 25f..100f, steps = 14)
-            }
-        },
-        confirmButton = { TextButton(onClick = { onOk(quality.toInt(), percent.toInt()) }) { Text("Compress") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
 /** A look at the file: the picture, a video or song you can play, a PDF's first page, or a text's start. */
 @Composable
-private fun Preview(s: Src) {
+fun Preview(s: Src) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(16.dp)
     val box = Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)

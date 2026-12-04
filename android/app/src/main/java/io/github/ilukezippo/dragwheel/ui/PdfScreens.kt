@@ -112,12 +112,13 @@ private fun rememberPdf(item: Src): PdfPages? {
 /** All pages as thumbnails: tap to pick, then keep, remove, turn or save them as pictures. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PdfPagesScreen(item: Src, back: () -> Unit, run: (String, suspend ((Float) -> Unit) -> Done) -> Unit) {
+fun PdfPagesScreen(item: Src, back: () -> Unit, run: (String, Work) -> Unit) {
     val ctx = LocalContext.current
     val pdf = rememberPdf(item)
     val picked = remember { mutableStateListOf<Int>() }
     val thumbs = remember { mutableStateMapOf<Int, Bitmap>() }
     var asPictures by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf<Pair<String, Work>?>(null) }     // waiting for "overwrite or copy?"
 
     fun go(label: String, work: suspend ((Float) -> Unit) -> Done) { val p = picked.sorted(); run(label, work); picked.clear(); if (p.isEmpty()) Unit }
 
@@ -141,10 +142,10 @@ fun PdfPagesScreen(item: Src, back: () -> Unit, run: (String, suspend ((Float) -
                     run("Making a PDF of ${pages.size} pages…") { PdfTools.extract(ctx, item, pages) }; picked.clear()
                 }
                 if (pages.size < (pdf?.count ?: 0)) PageAction(Icons.Default.Delete, "Remove") {
-                    run("Removing pages…") { PdfTools.delete(ctx, item, pages) }; picked.clear()
+                    ask = "Removing pages…" to { _ -> PdfTools.delete(ctx, item, pages) }; picked.clear()
                 }
                 PageAction(Icons.AutoMirrored.Filled.RotateRight, "Turn") {
-                    run("Turning pages…") { PdfTools.rotate(ctx, item, pages, 90) }; picked.clear()
+                    ask = "Turning pages…" to { _ -> PdfTools.rotate(ctx, item, pages, 90) }; picked.clear()
                 }
                 PageAction(Icons.Default.Image, "Pictures") { asPictures = true }
             }
@@ -185,6 +186,16 @@ fun PdfPagesScreen(item: Src, back: () -> Unit, run: (String, suspend ((Float) -
         }
     }
 
+    ask?.let { (label, work) ->
+        SaveChoiceDialog(onDismiss = { ask = null }) { overwrite ->
+            ask = null
+            run(label) { p ->
+                val before = io.github.ilukezippo.dragwheel.Storage.overwrite
+                io.github.ilukezippo.dragwheel.Storage.overwrite = overwrite
+                try { work(p) } finally { io.github.ilukezippo.dragwheel.Storage.overwrite = before }
+            }
+        }
+    }
     if (asPictures) AlertDialog(
         onDismissRequest = { asPictures = false },
         title = { Text("Save pages as pictures") },
@@ -218,7 +229,7 @@ private fun PageAction(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 /** Draw a signature, then put it on a page: drag it into place, drag its corner to size it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PdfSignScreen(item: Src, back: () -> Unit, run: (String, suspend ((Float) -> Unit) -> Done) -> Unit) {
+fun PdfSignScreen(item: Src, back: () -> Unit, run: (String, Work) -> Unit) {
     val ctx = LocalContext.current
     val pdf = rememberPdf(item)
     var signature by remember { mutableStateOf<Bitmap?>(null) }
@@ -226,6 +237,7 @@ fun PdfSignScreen(item: Src, back: () -> Unit, run: (String, suspend ((Float) ->
     var pageIndex by remember { mutableStateOf(0) }
     var pageBmp by remember { mutableStateOf<Bitmap?>(null) }
     var box by remember { mutableStateOf(RectF(0.55f, 0.78f, 0.9f, 0.86f)) }   // where on the page, 0..1
+    var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(pdf, pageIndex) {
         val p = pdf ?: return@LaunchedEffect
@@ -258,19 +270,27 @@ fun PdfSignScreen(item: Src, back: () -> Unit, run: (String, suspend ((Float) ->
                     Text(if (signature == null) "Draw signature" else "Draw again")
                 }
                 Button(
-                    onClick = {
-                        val sig = signature ?: return@Button
-                        val b = RectF(box)
-                        val page = pageIndex
-                        run("Signing…") { PdfTools.sign(ctx, item, page, sig, b) }
-                        back()
-                    },
+                    onClick = { saving = true },
                     enabled = signature != null && pageBmp != null, modifier = Modifier.weight(1f),
-                ) { Text("Save signed copy") }
+                ) { Text("Save") }
             }
         }
     }
 
+    if (saving) SaveChoiceDialog(onDismiss = { saving = false }) { overwrite ->
+        saving = false
+        val sig = signature
+        if (sig != null) {
+            val b = RectF(box)
+            val page = pageIndex
+            run("Signing…") {
+                val before = io.github.ilukezippo.dragwheel.Storage.overwrite
+                io.github.ilukezippo.dragwheel.Storage.overwrite = overwrite
+                try { PdfTools.sign(ctx, item, page, sig, b) } finally { io.github.ilukezippo.dragwheel.Storage.overwrite = before }
+            }
+            back()
+        }
+    }
     if (drawing) SignaturePad(
         onDismiss = { drawing = false },
         onDone = { bmp ->

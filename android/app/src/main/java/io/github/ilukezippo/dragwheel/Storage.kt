@@ -142,7 +142,14 @@ object Storage {
         val where: String get() = file?.parent ?: "Downloads/DragWheel"
     }
 
+    /**
+     * True while a tool runs in "Overwrite original" mode: its result replaces the file it was made from
+     * (a different format replaces it too: photo.png converted to JPG leaves photo.jpg only).
+     */
+    @Volatile var overwrite = false
+
     fun write(ctx: Context, src: Src, name: String, mime: String, body: (OutputStream) -> Unit): Output {
+        if (overwrite) replaceOriginal(ctx, src, name, mime, body)?.let { return it }
         val dir = src.folder
         if (dir != null) {
             val f = uniqueIn(dir, name)
@@ -151,6 +158,36 @@ object Storage {
             return Output(f.name, f, null)
         }
         return writeToDownloads(ctx, name, mime, body)
+    }
+
+    private fun replaceOriginal(ctx: Context, src: Src, name: String, mime: String, body: (OutputStream) -> Unit): Output? {
+        val ext = name.substringAfterLast('.', "")
+        // made in a temporary file first: the tool may still be reading the original while it writes
+        val tmp = File(ctx.cacheDir, "out-${System.nanoTime()}.$ext")
+        try {
+            tmp.outputStream().use(body)
+            when (src) {
+                is Src.OnDisk -> {
+                    val f = src.file
+                    val dir = f.parentFile ?: return null
+                    if (!dir.canWrite()) return null
+                    var target = File(dir, if (ext.isEmpty()) src.baseName else "${src.baseName}.$ext")
+                    if (target != f && target.exists()) target = uniqueIn(dir, target.name)   // never replace another file
+                    tmp.copyTo(target, overwrite = true)
+                    if (target != f) f.delete()
+                    scan(ctx, f, target)
+                    return Output(target.name, target, null)
+                }
+                is Src.Shared -> {
+                    if (ext.lowercase() != src.ext) return null          // another format: can't rename a shared file
+                    val out = runCatching { ctx.contentResolver.openOutputStream(src.uri, "wt") }.getOrNull() ?: return null
+                    out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+                    return Output(src.name, null, src.uri)
+                }
+            }
+        } finally {
+            tmp.delete()
+        }
     }
 
     fun writeToDownloads(ctx: Context, name: String, mime: String, body: (OutputStream) -> Unit): Output {

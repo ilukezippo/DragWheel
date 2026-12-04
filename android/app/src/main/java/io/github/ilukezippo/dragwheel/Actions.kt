@@ -69,9 +69,12 @@ object Actions {
             val fmt = ImgFormat.of(s.ext)
             if (fmt != null) {
                 // copy the file as it is, then take the location out of the copy: the picture isn't re-compressed
-                val o = Storage.write(ctx, s, tag(s, "no location", fmt.ext), fmt.mime) { out -> s.open(ctx).use { it.copyTo(out) } }
-                o.file?.let { ImageTools.stripInPlace(it) }
-                o
+                val tmp = File(ctx.cacheDir, "strip-${System.nanoTime()}.${fmt.ext}")
+                s.open(ctx).use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                ImageTools.stripInPlace(tmp)
+                try {
+                    Storage.write(ctx, s, tag(s, "no location", fmt.ext), fmt.mime) { out -> tmp.inputStream().use { it.copyTo(out) } }
+                } finally { tmp.delete() }
             } else {
                 val bmp = ImageTools.decode(ctx, s)                     // HEIC & co: a clean JPG
                 Storage.write(ctx, s, tag(s, "no location", "jpg"), "image/jpeg") { ImageTools.encode(bmp, ImgFormat.JPG, 95, it) }
@@ -96,18 +99,24 @@ object Actions {
             (crop.right * bmp.width).toInt(), (crop.bottom * bmp.height).toInt(),
         )
         val result = ImageTools.cropResize(bmp, px, outW, outH)
-        val file = (s as? Src.OnDisk)?.file
-        if (overwrite && file != null && file.canWrite() && ImgFormat.of(s.ext) == fmt) {
-            val tmp = File(file.parentFile, ".${file.name}.dragwheel")
-            tmp.outputStream().use { ImageTools.encode(result, fmt, 95, it) }
-            if (dpi != null && fmt == ImgFormat.JPG) ImageTools.setDpi(tmp, dpi)
-            check(tmp.renameTo(file) || (file.delete() && tmp.renameTo(file))) { "Couldn't replace ${file.name}" }
-            Storage.scan(ctx, file)
-            return Done(listOf(Storage.Output(file.name, file, null)), "Original replaced")
-        }
-        val o = Storage.write(ctx, s, tag(s, "edited", fmt.ext), fmt.mime) { ImageTools.encode(result, fmt, 95, it) }
-        if (dpi != null && fmt == ImgFormat.JPG) o.file?.let { ImageTools.setDpi(it, dpi) }
-        return Done(listOf(o))
+        val tmp = File(ctx.cacheDir, "crop-${System.nanoTime()}.${fmt.ext}")
+        tmp.outputStream().use { ImageTools.encode(result, fmt, 95, it) }
+        if (dpi != null && fmt == ImgFormat.JPG) ImageTools.setDpi(tmp, dpi)
+        try {
+            return saved(ctx, s, overwrite) {
+                Storage.write(ctx, s, tag(s, "edited", fmt.ext), fmt.mime) { out -> tmp.inputStream().use { it.copyTo(out) } }
+            }
+        } finally { tmp.delete() }
+    }
+
+    /** Run a save with "Overwrite original" switched on or off. */
+    fun saved(ctx: Context, s: Src, overwrite: Boolean, write: () -> Storage.Output): Done {
+        val before = Storage.overwrite
+        Storage.overwrite = overwrite
+        try {
+            val o = write()
+            return Done(listOf(o), if (overwrite && (o.uri != null || o.file?.parentFile == (s as? Src.OnDisk)?.file?.parentFile)) "Original replaced" else null)
+        } finally { Storage.overwrite = before }
     }
 
     // ---------------------------------------------------------------- ZIP

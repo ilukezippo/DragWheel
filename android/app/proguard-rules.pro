@@ -5,3 +5,9 @@
 -dontwarn com.tom_roush.**
 -dontwarn org.bouncycastle.**
 -dontwarn com.gemalto.jp2.**
+
+# jaudiotagger: the picture (artwork) code uses desktop Java classes we never call
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+-dontwarn javax.swing.**
+-keep class org.jaudiotagger.** { *; }

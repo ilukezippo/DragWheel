@@ -1,0 +1,290 @@
+package io.github.ilukezippo.dragwheel.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import io.github.ilukezippo.dragwheel.Kind
+import io.github.ilukezippo.dragwheel.MediaTools
+import io.github.ilukezippo.dragwheel.PdfTools
+import io.github.ilukezippo.dragwheel.Src
+import io.github.ilukezippo.dragwheel.Storage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Opening a file: shown like any file manager shows it (picture, video, music, PDF, text); the tools are in ⋮. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit, runner: ToolRunner) {
+    val ctx = LocalContext.current
+    // pictures: swipe through the other pictures in the same folder
+    val gallery = remember(item, jobs.changed) {
+        val f = (item as? Src.OnDisk)?.file
+        if (item.kind == Kind.IMAGE && f?.parentFile != null)
+            Storage.list(f.parentFile!!, Prefs.showHidden, Prefs.sort).filter { it.isFile && fileKind(it) == Kind.IMAGE }
+                .map { Src.OnDisk(it) as Src }.ifEmpty { listOf(item) }
+        else listOf(item)
+    }
+    val pager = rememberPagerState(initialPage = gallery.indexOfFirst { it == item }.coerceAtLeast(0)) { gallery.size }
+    val current = gallery.getOrElse(pager.currentPage) { item }
+    var menu by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<String?>(null) }
+    var zoomed by remember { mutableStateOf(false) }
+    val dark = current.kind == Kind.IMAGE || current.kind == Kind.VIDEO
+
+    Scaffold(
+        containerColor = if (dark) Color.Black else MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = if (dark) TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Black.copy(alpha = 0.6f), titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White, actionIconContentColor = Color.White,
+                ) else TopAppBarDefaults.topAppBarColors(),
+                title = {
+                    Column {
+                        Text(current.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        if (gallery.size > 1) Text("${pager.currentPage + 1} of ${gallery.size}", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    IconButton(onClick = { shareAll(ctx, listOf(current)) }) { Icon(Icons.Default.Share, "Share") }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Tools") }
+                        ToolsMenu(menu, current, onDismiss = { menu = false },
+                            onOpenWith = { openWith(ctx, current) },
+                            onDetails = { dialog = "details" },
+                            onDelete = { dialog = "delete" },
+                            onTool = { runner.use(it, open) })
+                    }
+                },
+            )
+        },
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(top = if (dark) 0.dp else pad.calculateTopPadding())) {
+            when (current.kind) {
+                Kind.IMAGE -> HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { gallery[it].name }) { i ->
+                    ZoomImage(gallery[i]) { zoomed = it }
+                }
+                Kind.VIDEO, Kind.AUDIO -> Player(current, Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()))
+                Kind.PDF -> PdfView(current)
+                Kind.TEXT -> TextView(current)
+                else -> Box(Modifier.fillMaxSize().padding(16.dp)) { Preview(current) }
+            }
+        }
+    }
+    FileDialogs(listOf(current), dialog, jobs, onClose = { dialog = null }, afterDelete = back)
+}
+
+/** ⋮: the file itself, then every tool that fits it, by group. */
+@Composable
+fun ToolsMenu(
+    expanded: Boolean, item: Src, onDismiss: () -> Unit, onOpenWith: () -> Unit, onDetails: () -> Unit,
+    onDelete: () -> Unit, onTool: (ToolDef) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val tools = remember(item) { toolsFor(ctx, listOf(item)) }
+    DropdownMenu(expanded, onDismiss) {
+        DropdownMenuItem(text = { Text("Open with…") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
+            onClick = { onDismiss(); onOpenWith() })
+        DropdownMenuItem(text = { Text("Details") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { onDismiss(); onDetails() })
+        if (item is Src.OnDisk) DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null) },
+            onClick = { onDismiss(); onDelete() })
+        tools.groupBy { it.group }.forEach { (group, list) ->
+            HorizontalDivider()
+            Text(group, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            list.forEach { t ->
+                DropdownMenuItem(text = { Text(t.label) }, leadingIcon = { Icon(t.icon, null) }, onClick = { onDismiss(); onTool(t) })
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** A picture you can pinch to zoom, drag when zoomed, and double-tap to zoom in or out. */
+@Composable
+fun ZoomImage(s: Src, onZoomed: (Boolean) -> Unit) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val state = rememberTransformableState { z, pan, _ ->
+        scale = (scale * z).coerceIn(1f, 8f)
+        offset = if (scale == 1f) Offset.Zero else offset + pan * scale
+        onZoomed(scale > 1f)
+    }
+    AsyncImage(
+        model = (s as? Src.OnDisk)?.file ?: (s as Src.Shared).uri, contentDescription = s.name,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize()
+            .pointerInput(s) {
+                detectTapGestures(onDoubleTap = {
+                    if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f
+                    onZoomed(scale > 1f)
+                })
+            }
+            .transformable(state, canPan = { scale > 1f })
+            .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+    )
+}
+
+/** Video or music, with Android's player controls. */
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun Player(s: Src, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val player = remember(s) {
+        ExoPlayer.Builder(ctx).build().apply {
+            setMediaItem(MediaItem.fromUri(MediaTools.uriOf(s)))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(s) { onDispose { player.release() } }
+    AndroidView(
+        factory = { c ->
+            PlayerView(c).apply {
+                this.player = player
+                if (s.kind == Kind.AUDIO) {
+                    controllerShowTimeoutMs = 0          // music: the controls stay
+                    controllerHideOnTouch = false
+                    defaultArtwork = androidx.core.content.ContextCompat.getDrawable(c, io.github.ilukezippo.dragwheel.R.drawable.ic_launcher_fg)
+                }
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+/** All pages, one under the other; tap a page to see it full screen and zoom. */
+@Composable
+fun PdfView(s: Src) {
+    val ctx = LocalContext.current
+    val width = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp.toPx() * 1.5f).toInt() }
+    var count by remember { mutableStateOf<Int?>(null) }
+    val pages = remember { mutableStateMapOf<Int, Bitmap>() }
+    var full by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(s) { count = withContext(Dispatchers.IO) { runCatching { PdfTools.pageCount(ctx, s) }.getOrDefault(0) } }
+    val n = count
+    if (n == null) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)); return }
+    LazyColumn(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+        contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items((0 until n).toList(), key = { it }) { i ->
+            LaunchedEffect(i) {
+                if (pages[i] == null) pages[i] = withContext(Dispatchers.IO) {
+                    PdfTools.withRenderer(ctx, s) { r -> PdfTools.render(r, i, width) }
+                }
+            }
+            val b = pages[i]
+            if (b == null) Box(Modifier.fillMaxWidth().aspectRatio(0.707f).background(Color.White))
+            else Image(b.asImageBitmap(), "Page ${i + 1}", Modifier.fillMaxWidth().background(Color.White).clickable { full = i },
+                contentScale = ContentScale.FillWidth)
+        }
+    }
+    full?.let { i ->
+        val b = pages[i]
+        if (b != null) androidx.compose.ui.window.Dialog(onDismissRequest = { full = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                var scale by remember { mutableFloatStateOf(1f) }
+                var offset by remember { mutableStateOf(Offset.Zero) }
+                val st = rememberTransformableState { z, pan, _ ->
+                    scale = (scale * z).coerceIn(1f, 6f); offset = if (scale == 1f) Offset.Zero else offset + pan * scale
+                }
+                Image(b.asImageBitmap(), null, Modifier.fillMaxSize().transformable(st)
+                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+                    contentScale = ContentScale.Fit)
+                Text("Page ${i + 1} of $n", Modifier.align(Alignment.BottomCenter).padding(16.dp), color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun TextView(s: Src) {
+    val ctx = LocalContext.current
+    var text by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(s) {
+        text = withContext(Dispatchers.IO) {
+            runCatching {
+                s.open(ctx).use { i ->
+                    val buf = ByteArray(1_000_000)
+                    var n = 0
+                    while (n < buf.size) { val r = i.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+                    String(buf, 0, n) + if (n == buf.size) "\n…" else ""
+                }
+            }.getOrDefault("Can't read this file")
+        }
+    }
+    val t = text
+    if (t == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+    else Text(t, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+}
