@@ -77,6 +77,10 @@ jobs:
   smoke:
     needs: apk
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34, 36]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -89,7 +93,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
@@ -97,5 +101,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator-check
+          name: emulator-check-${{ matrix.api }}
           path: logcat.txt
