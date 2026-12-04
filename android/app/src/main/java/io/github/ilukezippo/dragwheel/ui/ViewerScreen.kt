@@ -91,8 +91,10 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
                 .map { Src.OnDisk(it) as Src }.ifEmpty { listOf(item) }
         else listOf(item)
     }
-    val pager = rememberPagerState(initialPage = gallery.indexOfFirst { it == item }.coerceAtLeast(0)) { gallery.size }
-    val current = gallery.getOrElse(pager.currentPage) { item }
+    // (the list changes when a tool adds a picture to the folder: the pager always reads the newest list)
+    val pictures by androidx.compose.runtime.rememberUpdatedState(gallery)
+    val pager = rememberPagerState(initialPage = gallery.indexOfFirst { it == item }.coerceAtLeast(0)) { pictures.size }
+    val current = pictures.getOrElse(pager.currentPage) { item }
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var zoomed by remember { mutableStateOf(false) }
@@ -109,7 +111,7 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
                 title = {
                     Column {
                         Text(current.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                        if (gallery.size > 1) Text("${pager.currentPage + 1} of ${gallery.size}", style = MaterialTheme.typography.bodySmall)
+                        if (pictures.size > 1) Text("${pager.currentPage + 1} of ${pictures.size}", style = MaterialTheme.typography.bodySmall)
                     }
                 },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
@@ -129,8 +131,9 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(top = if (dark) 0.dp else pad.calculateTopPadding())) {
             when (current.kind) {
-                Kind.IMAGE -> HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { gallery[it].name }) { i ->
-                    ZoomImage(gallery[i]) { zoomed = it }
+                Kind.IMAGE -> HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed,
+                    key = { pictures.getOrNull(it)?.name ?: "#$it" }) { i ->
+                    pictures.getOrNull(i)?.let { ZoomImage(it) { z -> zoomed = z } }
                 }
                 Kind.VIDEO, Kind.AUDIO -> Player(current, Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()))
                 Kind.PDF -> PdfView(current)
