@@ -35,7 +35,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.RotateLeft
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MergeType
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Flip
@@ -90,6 +96,7 @@ import io.github.ilukezippo.dragwheel.Done
 import io.github.ilukezippo.dragwheel.ImageTools
 import io.github.ilukezippo.dragwheel.ImgFormat
 import io.github.ilukezippo.dragwheel.Kind
+import io.github.ilukezippo.dragwheel.PdfTools
 import io.github.ilukezippo.dragwheel.Src
 import io.github.ilukezippo.dragwheel.Storage
 import io.github.ilukezippo.dragwheel.humanSize
@@ -109,6 +116,8 @@ fun FilesScreen(
     jobs: Jobs,
     back: () -> Unit,
     crop: (Src) -> Unit,
+    pdfPages: (Src) -> Unit,
+    pdfSign: (Src) -> Unit,
     run: (String, suspend ((Float) -> Unit) -> Done) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -178,6 +187,27 @@ fun FilesScreen(
                 }
             }
 
+            val allPdfs = items.isNotEmpty() && items.all { it.kind == Kind.PDF }
+            if (allPdfs && one != null) {
+                Section("Edit PDF") {
+                    Tool(Icons.Default.GridView, "Pages") { pdfPages(one) }
+                    Tool(Icons.Default.Draw, "Sign") { pdfSign(one) }
+                    Tool(Icons.Default.CallSplit, "Split into pages") { run("Splitting…") { p -> PdfTools.split(ctx, one, p) } }
+                    Tool(Icons.Default.Compress, "Compress") { dialog = "pdfcompress" }
+                }
+                Section("Convert to") {
+                    ImgFormat.entries.filter { it != ImgFormat.WEBP }.forEach { f ->
+                        Tool(Icons.Default.Image, "${f.label} pictures") {
+                            run("Saving pages as ${f.label}…") { p -> PdfTools.toImages(ctx, one, f, null, p) }
+                        }
+                    }
+                    Tool(Icons.Default.TextFields, "Text (TXT)") { run("Reading the text…") { PdfTools.text(ctx, one) } }
+                }
+            }
+            if (allPdfs && one == null) Section("PDF") {
+                Tool(Icons.Default.MergeType, "Merge into one PDF") { run("Merging…") { p -> PdfTools.merge(ctx, items, p) } }
+            }
+
             if (one != null && one.ext == "zip") Section("Archive") {
                 Tool(Icons.Default.Unarchive, "Extract") { run("Extracting…") { p -> Actions.unzip(ctx, one, p) } }
             }
@@ -185,7 +215,7 @@ fun FilesScreen(
                 Tool(Icons.Outlined.Archive, "Compress to ZIP") { run("Making a ZIP…") { p -> Actions.zip(ctx, items, p) } }
             }
 
-            val later = items.map { it.kind }.distinct().filter { it in setOf(Kind.VIDEO, Kind.AUDIO, Kind.PDF) || (it == Kind.ARCHIVE) }
+            val later = items.map { it.kind }.distinct().filter { it in setOf(Kind.VIDEO, Kind.AUDIO) || (it == Kind.ARCHIVE) }
                 .filter { k -> !(k == Kind.ARCHIVE && items.all { it.ext == "zip" }) }
             if (later.isNotEmpty()) Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -207,6 +237,19 @@ fun FilesScreen(
     }
 
     when (dialog) {
+        "pdfcompress" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Compress PDF") },
+            text = { Text("Pages are redrawn as pictures, which makes scans and photo-heavy PDFs much smaller. " +
+                "The text can't be selected in the smaller copy; your original stays as it is.") },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { dialog = null; one?.let { s -> run("Compressing…") { p -> PdfTools.compress(ctx, s, 150, 70, p) } } }) { Text("Good quality") }
+                    TextButton(onClick = { dialog = null; one?.let { s -> run("Compressing…") { p -> PdfTools.compress(ctx, s, 100, 55, p) } } }) { Text("Smallest") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
+        )
         "compress" -> CompressDialog(onDismiss = { dialog = null }) { q, pct ->
             dialog = null
             run("Compressing…") { p -> Actions.compressImages(ctx, items, q, pct, p) }

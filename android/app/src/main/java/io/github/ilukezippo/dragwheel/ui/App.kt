@@ -9,6 +9,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,6 +63,8 @@ sealed class Screen {
     data class Browse(val dir: File?) : Screen()          // null: the start page (storages, quick access, recent)
     data class Files(val items: List<Src>) : Screen()
     data class Crop(val item: Src) : Screen()
+    data class PdfPages(val item: Src) : Screen()
+    data class PdfSign(val item: Src) : Screen()
 }
 
 /** A tool running: its name and progress, shown over everything until it's done. */
@@ -122,8 +129,12 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
                 jobs = jobs,
                 back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onClose?.invoke() },
                 crop = { stack += Screen.Crop(it) },
+                pdfPages = { stack += Screen.PdfPages(it) },
+                pdfSign = { stack += Screen.PdfSign(it) },
                 run = ::run,
             )
+            is Screen.PdfPages -> PdfPagesScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
+            is Screen.PdfSign -> PdfSignScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.Crop -> CropScreen(
                 item = top.item,
                 back = { stack.removeAt(stack.lastIndex) },
@@ -211,7 +222,10 @@ private fun AccessScreen() {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(96.dp))
+        // (the launcher icon is an adaptive icon, which Compose can't draw: its picture layer on its colour)
+        Box(Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF26272C))) {
+            Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.fillMaxSize())
+        }
         Spacer(Modifier.height(20.dp))
         Text("DragWheel", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))

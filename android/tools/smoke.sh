@@ -30,10 +30,22 @@ expect() { adb shell "ls \"$1\"" >/dev/null 2>&1 && echo "ok: $1" || { echo "!! 
 adb install -r apk/*.apk
 read W H < <(adb shell wm size | grep -o '[0-9]\+x[0-9]\+' | tail -1 | tr x ' ')
 X=$((W/2)); echo "screen $W x $H"
-adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
-adb shell screencap -p $D/test.png
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$D/test.png >/dev/null
+echo "== first start, before access is given"
 adb logcat -c
+adb shell am start -W -n $P/.MainActivity; sleep 6; alive "first start"; screen
+adb shell am force-stop $P
+adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
+# a test picture (orange gradient PNG), made here and copied over
+python3 - <<'PY'
+import struct, zlib
+w, h = 640, 480
+raw = b"".join(b"\x00" + b"".join(bytes((255, 120 + x * 100 // w, y * 200 // h)) for x in range(w)) for y in range(h))
+def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+open("test.png", "wb").write(png)
+PY
+adb push test.png $D/test.png
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$D/test.png >/dev/null
 
 echo "== file manager"
 adb shell am start -W -n $P/.MainActivity; sleep 8; alive start; screen
