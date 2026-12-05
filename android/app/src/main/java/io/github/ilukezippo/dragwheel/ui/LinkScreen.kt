@@ -142,20 +142,13 @@ fun LinkScreen(url: String, back: () -> Unit) {
                         addJavascriptInterface(object {
                             @android.webkit.JavascriptInterface fun state(s: Int) {
                                 ytPlaying = s == 1 || s == 3
-                                post { FloatControls.refresh(ctx) }
                             }
                         }, "DW")
                         loadDataWithBaseURL("https://ilukezippo.github.io/", html, "text/html", "utf-8", null)
                     }
                 }
                 DisposableEffect(Unit) { onDispose { web.destroy() } }
-                FloatControls.Use(remember(web) {
-                    object : FloatControls.Target {
-                        override val playing get() = ytPlaying
-                        override fun playPause() { ytPlaying = !ytPlaying; web.evaluateJavascript("dwToggle()", null) }
-                        override fun seekBy(ms: Long) = web.evaluateJavascript("dwSeek(${ms / 1000})", null)
-                    }
-                })
+                // no float buttons of ours here: YouTube shows its own controls when you tap the video
                 AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
             } else if (direct) {
                 val player = remember { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare(); playWhenReady = true } }
