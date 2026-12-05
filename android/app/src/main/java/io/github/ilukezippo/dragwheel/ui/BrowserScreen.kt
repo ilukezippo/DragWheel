@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Folder
@@ -127,7 +128,7 @@ fun BrowserScreen(
     var menu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }      // "rename", "newfolder", "delete", "details"
-    var wheelFor by remember { mutableStateOf<Pair<File, Offset>?>(null) }   // long-pressed file, where
+    var wheelFor by remember { mutableStateOf<List<File>?>(null) }      // the wheel for the selected files
     var details by remember { mutableStateOf<Src?>(null) }
 
     LaunchedEffect(dir, jobs.changed, Prefs.showHidden, Prefs.sort) {
@@ -161,10 +162,11 @@ fun BrowserScreen(
                     title = { Text("${selected.size} selected") },
                     navigationIcon = { IconButton(onClick = { selected.clear() }) { Icon(Icons.Default.Close, "Cancel") } },
                     actions = {
-                        IconButton(onClick = {
-                            val all = (results ?: files).orEmpty()
+                        val all = (results ?: files).orEmpty()
+                        TextButton(onClick = {
                             if (selected.size == all.size) selected.clear() else { selected.clear(); selected += all }
-                        }) { Icon(Icons.Default.SelectAll, "Select all") }
+                        }) { Text(if (selected.size == all.size) "Select none" else "Select all") }
+                        IconButton(onClick = { wheelFor = selected.toList() }) { Icon(Icons.Default.DonutLarge, "Wheel") }
                     },
                 )
                 searching -> TopAppBar(
@@ -284,7 +286,7 @@ fun BrowserScreen(
                     f, checked = f in selected, selecting = selected.isNotEmpty(), showPath = results != null || dir == null,
                     modifier = Modifier.combinedClickable(
                         onClick = { openFile(f) },
-                        onLongClick = { if (selected.isNotEmpty()) { if (!selected.remove(f)) selected += f } else wheelFor = f to (press[f.path] ?: Offset.Unspecified) },
+                        onLongClick = { if (!selected.remove(f)) selected += f },
                     ).pointerInput(f) {
                         awaitEachGesture { val d = awaitFirstDown(requireUnconsumed = false); press[f.path] = rowPos[f.path].let { (it ?: Offset.Zero) + d.position } }
                     }.onGloballyPositioned { rowPos[f.path] = it.positionInRoot() },
@@ -293,18 +295,21 @@ fun BrowserScreen(
         }
     }
 
-    wheelFor?.let { (f, at) ->
-        val src = Src.OnDisk(f)
-        val tools = remember(f) { if (f.isDirectory) toolsFor(ctx, listOf(src)).filter { it.group == "Archive" } else toolsFor(ctx, listOf(src)) }
-        WheelOverlay(at.takeIf { it.isSpecified }, f.name, wheelSlices(
-            tools, { runner.use(it, open) },
-            open = { openFile(f) },
-            share = { if (f.isFile) Storage.share(ctx, listOf(Storage.uriFor(ctx, f)), mimeOf(f.name)) },
-            openWith = if (f.isFile) ({ openWith(ctx, src) }) else null,
-            details = if (f.isFile) ({ details = src }) else null,
-            delete = { selected.clear(); selected += f; dialog = "delete" },
-            select = { selected += f },
-        ) + listOf(Slice("Rename", Icons.Default.DriveFileRenameOutline, pick = { selected.clear(); selected += f; dialog = "rename" })),
+    wheelFor?.let { list ->
+        val srcs = list.map { Src.OnDisk(it) as Src }
+        val f = list.singleOrNull()
+        val tools = remember(list) {
+            if (list.any { it.isDirectory }) toolsFor(ctx, srcs).filter { it.group == "Archive" } else toolsFor(ctx, srcs)
+        }
+        val files = list.filter { it.isFile }
+        WheelOverlay(null, f?.name ?: "${list.size} selected", wheelSlices(
+            tools, { selected.clear(); runner.use(it, open) },
+            open = f?.let { { selected.clear(); openFile(it) } },
+            share = { if (files.isNotEmpty()) Storage.share(ctx, files.map { Storage.uriFor(ctx, it) }, if (files.size == 1) mimeOf(files[0].name) else "*/*") },
+            openWith = if (f != null && f.isFile) ({ openWith(ctx, Src.OnDisk(f)) }) else null,
+            details = if (f != null && f.isFile) ({ details = Src.OnDisk(f) }) else null,
+            delete = { dialog = "delete" },
+        ) + (if (f != null) listOf(Slice("Rename", Icons.Default.DriveFileRenameOutline, pick = { dialog = "rename" })) else emptyList()),
             onDismiss = { wheelFor = null })
     }
     details?.let { s -> FileDialogs(listOf(s), "details", jobs, onClose = { details = null }, afterDelete = {}) }

@@ -5,6 +5,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -133,7 +142,7 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
             when (current.kind) {
                 Kind.IMAGE -> HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed,
                     key = { pictures.getOrNull(it)?.name ?: "#$it" }) { i ->
-                    pictures.getOrNull(i)?.let { ZoomImage(it) { z -> zoomed = z } }
+                    pictures.getOrNull(i)?.let { p -> ZoomImage((p as? Src.OnDisk)?.file ?: (p as Src.Shared).uri, p.name) { z -> zoomed = z } }
                 }
                 Kind.VIDEO, Kind.AUDIO -> Player(current, Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()))
                 Kind.PDF -> PdfView(current)
@@ -179,29 +188,84 @@ fun ToolsMenu(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-/** A picture you can pinch to zoom, drag when zoomed, and double-tap to zoom in or out. */
+/**
+ * A picture like in any gallery: pinch to zoom (around your fingers), drag when zoomed, double-tap to zoom in or out.
+ * While your fingers are down it follows them, even smaller than the screen; when you let go it glides back into
+ * place (back to full view if smaller, back inside the edges if dragged too far).
+ */
 @Composable
-fun ZoomImage(s: Src, onZoomed: (Boolean) -> Unit) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val state = rememberTransformableState { z, pan, _ ->
-        scale = (scale * z).coerceIn(1f, 8f)
-        offset = if (scale == 1f) Offset.Zero else offset + pan * scale
-        onZoomed(scale > 1f)
+fun ZoomImage(model: Any, desc: String, onZoomed: (Boolean) -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val off = remember { androidx.compose.animation.core.Animatable(Offset.Zero, Offset.VectorConverter) }
+    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val springy = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.85f, stiffness = 400f)
+    val springyOff = androidx.compose.animation.core.spring<Offset>(dampingRatio = 0.85f, stiffness = 400f)
+
+    fun limit(o: Offset, sc: Float): Offset {          // how far a zoomed picture may move before its edge shows
+        val mx = box.width * (sc - 1f) / 2f
+        val my = box.height * (sc - 1f) / 2f
+        return Offset(o.x.coerceIn(-mx.coerceAtLeast(0f), mx.coerceAtLeast(0f)), o.y.coerceIn(-my.coerceAtLeast(0f), my.coerceAtLeast(0f)))
     }
+    fun settle() = scope.launch {
+        if (scale.value <= 1f) {
+            launch { scale.animateTo(1f, springy) }
+            off.animateTo(Offset.Zero, springyOff)
+        } else {
+            if (scale.value > 6f) launch { scale.animateTo(6f, springy) }
+            off.animateTo(limit(off.value, minOf(scale.value, 6f)), springyOff)
+        }
+        onZoomed(scale.value > 1.01f)
+    }
+
     AsyncImage(
-        model = (s as? Src.OnDisk)?.file ?: (s as Src.Shared).uri, contentDescription = s.name,
+        model = model, contentDescription = desc,
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
-            .pointerInput(s) {
-                detectTapGestures(onDoubleTap = {
-                    if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f
-                    onZoomed(scale > 1f)
+            .onSizeChanged { box = it }
+            .pointerInput(model) {
+                detectTapGestures(onDoubleTap = { p ->
+                    scope.launch {
+                        if (scale.value > 1.01f) {
+                            launch { scale.animateTo(1f, springy) }
+                            off.animateTo(Offset.Zero, springyOff)
+                            onZoomed(false)
+                        } else {
+                            val target = 2.5f
+                            val center = Offset(box.width / 2f, box.height / 2f)
+                            onZoomed(true)
+                            launch { scale.animateTo(target, springy) }
+                            off.animateTo(limit((center - p) * (target - 1f), target), springyOff)
+                        }
+                    }
                 })
             }
-            .transformable(state, canPan = { scale > 1f })
-            .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+            .pointerInput(model) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var zooming = false
+                    do {
+                        val e = awaitPointerEvent()
+                        val fingers = e.changes.count { it.pressed }
+                        // one finger on an unzoomed picture: leave it to the pager (swipe to the next picture)
+                        if (fingers >= 2 || scale.value > 1.01f) {
+                            zooming = true
+                            val zoom = e.calculateZoom()
+                            val pan = e.calculatePan()
+                            val c = e.calculateCentroid(useCurrent = true)
+                            val center = Offset(box.width / 2f, box.height / 2f)
+                            val newScale = (scale.value * zoom).coerceIn(0.4f, 10f)
+                            val k = newScale / scale.value
+                            val newOff = off.value + pan + (c - center - off.value) * (1f - k)
+                            scope.launch { scale.snapTo(newScale); off.snapTo(newOff) }
+                            onZoomed(true)
+                            e.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (e.changes.any { it.pressed })
+                    if (zooming) settle()
+                }
+            }
+            .graphicsLayer(scaleX = scale.value, scaleY = scale.value, translationX = off.value.x, translationY = off.value.y),
     )
 }
 
@@ -267,14 +331,7 @@ fun PdfView(s: Src) {
         if (b != null) androidx.compose.ui.window.Dialog(onDismissRequest = { full = null },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                var scale by remember { mutableFloatStateOf(1f) }
-                var offset by remember { mutableStateOf(Offset.Zero) }
-                val st = rememberTransformableState { z, pan, _ ->
-                    scale = (scale * z).coerceIn(1f, 6f); offset = if (scale == 1f) Offset.Zero else offset + pan * scale
-                }
-                Image(b.asImageBitmap(), null, Modifier.fillMaxSize().transformable(st)
-                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
-                    contentScale = ContentScale.Fit)
+                ZoomImage(b, "Page ${i + 1}") {}
                 Text("Page ${i + 1} of $n", Modifier.align(Alignment.BottomCenter).padding(16.dp), color = Color.White)
             }
         }

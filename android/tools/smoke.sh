@@ -13,13 +13,13 @@ screen() {   # the texts on screen, one line
 }
 find() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | grep -o "\(text\|content-desc\)=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+'
+  adb shell cat /sdcard/ui.xml | grep -o "\(text\|content-desc\)=\"$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+'
 }
 tap() {      # tap the thing showing this text (the last one: a dialog's button rather than its title); scroll to it
   b=$(find "$1")
   for k in 1 2 3 4; do [ -n "$b" ] && break; adb shell input swipe $X $((H*3/4)) $X $((H/3)) 400; sleep 1; b=$(find "$1"); done
   for k in 1 2 3 4 5 6; do [ -n "$b" ] && break; adb shell input swipe $X $((H/3)) $X $((H*3/4)) 400; sleep 1; b=$(find "$1"); done
-  if [ -z "$b" ]; then echo "!! no \"$1\" on screen"; fail=1; return; fi
+  if [ -z "$b" ]; then echo "!! no \"$1\" on screen: $(screen | cut -c1-400)"; fail=1; return; fi
   set -- $b
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 3
@@ -75,7 +75,7 @@ tool "PDF"; expect "$D/test.pdf"; tap "Done"
 tool "Compress" ; tap "Compress"; sleep 1; tap "Save a copy"; sleep 4; expect "$D/test (compressed).jpg"; tap "Done"
 tool "Remove location" "Save a copy"; expect "$D/test (no location).png"; tap "Done"
 tool "Edit info (metadata)"; sleep 3; screen; tap "Save"; tap "Save a copy"; sleep 4; expect "$D/test (info).png"; tap "Done"
-tool "Crop &amp; resize"; sleep 4; tap "1:1"; tap "Save copy"; sleep 4; expect "$D/test (edited).png"; tap "Done"
+tool "Crop"; sleep 4; tap "1:1"; tap "Save copy"; sleep 4; expect "$D/test (edited).png"; tap "Done"
 tool "Rotate right" "Overwrite original"; screen; adb shell "ls \"$D/test (rotated).png\"" >/dev/null 2>&1 && { echo "!! overwrite made a copy"; fail=1; } || echo "ok: overwritten"; expect "$D/test.png"; tap "Done"
 tool "Compress to ZIP"; expect "$D/test.zip"; tap "Done"
 echo "== the wheel"
