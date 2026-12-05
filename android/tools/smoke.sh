@@ -55,16 +55,18 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 
 echo "== extras: make a QR code, write a sticky note"
 tap "Make QR"; sleep 2; tap "Link or text"; adb shell input text "https://github.com"; sleep 2
-adb shell input keyevent KEYCODE_ESCAPE; sleep 1    # put the keyboard away: it covers the buttons
+adb shell input keyevent KEYCODE_BACK; sleep 1    # put the keyboard away: it covers the buttons
 tap "Save picture"; sleep 3; adb shell "ls $D/DragWheel/ | grep -i '^QR .*\.png'" && echo "ok: QR saved" || { echo "!! QR not saved"; fail=1; }; tap "Done"
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tap "Sticky notes"; sleep 2; tap "New note"; sleep 2; tap "Write here…"; adb shell input text "Shopping"; sleep 2; adb shell input keyevent KEYCODE_ESCAPE; sleep 1
+tap "Sticky notes"; sleep 2; tap "New note"; sleep 2; tap "Write here…"; adb shell input text "Shopping"; sleep 2
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
 screen | grep -q Shopping && echo "ok: note saved" || { echo "!! note not saved"; fail=1; }
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 tool() {     # ⋮, a tool, then "Save a copy" / "Overwrite original" when it asks
-  tap "Tools"; sleep 2; tap "$1"; sleep 2
+  tap "Tools"; sleep 2
+  [ -z "$(find "Open with")" ] && { echo "   (tools menu didn't open: again)"; tap "Tools"; sleep 2; }
+  tap "$1"; sleep 2
   [ -n "${2:-}" ] && tap "$2"
   sleep "${3:-4}"
 }
