@@ -132,6 +132,7 @@ object MetaTools {
     // ------------------------------------------------------------------ videos (FFmpeg: no re-encoding, just the info)
 
     private fun readVideo(ctx: Context, s: Src): List<Field> {
+        Ff.check()
         val input = (s as? Src.OnDisk)?.file?.path ?: com.arthenica.ffmpegkit.FFmpegKitConfig.getSafParameterForRead(ctx, (s as Src.Shared).uri)
         val info = com.arthenica.ffmpegkit.FFprobeKit.getMediaInformation(input)?.mediaInformation
             ?: throw Exception("Couldn't read this video")
@@ -141,6 +142,7 @@ object MetaTools {
     }
 
     private fun writeVideo(ctx: Context, s: Src, values: Map<String, String>, overwrite: Boolean): Done {
+        Ff.check()
         val input = (s as? Src.OnDisk)?.file?.path ?: com.arthenica.ffmpegkit.FFmpegKitConfig.getSafParameterForRead(ctx, (s as Src.Shared).uri)
         val out = File(ctx.cacheDir, "meta-out-${System.nanoTime()}.${s.ext}")
         try {

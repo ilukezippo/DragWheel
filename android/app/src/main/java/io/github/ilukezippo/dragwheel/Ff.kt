@@ -23,8 +23,14 @@ object Ff {
 
     fun q(path: String) = "\"" + path.replace("\"", "\\\"") + "\""
 
+    /** FFmpeg is built for 64-bit ARM phones; elsewhere (an x86 emulator, a Chromebook) it can't load. */
+    val ready: Boolean by lazy { runCatching { FFmpegKitConfig.getFFmpegVersion(); true }.getOrDefault(false) }
+
+    fun check() { if (!ready) throw Exception("Video and sound converting isn't available on this phone") }
+
     /** Run one FFmpeg command; progress from its clock against the length of the file (0 = unknown). */
     suspend fun run(args: String, durationMs: Long, progress: (Float) -> Unit) {
+        check()
         val log = StringBuilder()
         suspendCancellableCoroutine { cont ->
             val session = FFmpegKit.executeAsync(
