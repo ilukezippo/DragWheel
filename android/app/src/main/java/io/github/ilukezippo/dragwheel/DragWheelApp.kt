@@ -9,6 +9,7 @@ class DragWheelApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
+        Sounds.warmUp(this)
     }
 
     /** Thumbnails for pictures and videos in the file list. */

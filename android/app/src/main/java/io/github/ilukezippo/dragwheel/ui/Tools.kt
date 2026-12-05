@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Transform
@@ -96,6 +97,7 @@ fun toolsFor(ctx: Context, items: List<Src>): List<ToolDef> {
             ImageCompressDialog(dismiss) { q, pct -> start("Compressing…") { p -> Actions.compressImages(ctx, items, q, pct, p) } }
         }, canOverwrite = true)
         job("Smaller & private", "Remove location", Icons.Default.LocationOff, "Removing location…", true) { p -> Actions.stripInfo(ctx, items, p) }
+        if (one != null) t += ToolDef("QR", "Read QR code", Icons.Default.QrCodeScanner, ToolAction.Ask { dismiss, _ -> ReadQrDialog(one, dismiss) })
     }
 
     // ---- videos
@@ -253,4 +255,22 @@ fun ImageCompressDialog(onDismiss: () -> Unit, onOk: (Int, Int) -> Unit) {
         confirmButton = { TextButton(onClick = { onOk(quality.toInt(), percent.toInt()) }) { Text("Compress") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** The codes in a picture: reads them, then shows the first (Open / Copy / Share). */
+@Composable
+fun ReadQrDialog(s: Src, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var found by remember { mutableStateOf<Scanned?>(null) }
+    var none by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(s) {
+        val codes = runCatching { readCodes(ctx, s) }.getOrDefault(emptyList())
+        if (codes.isEmpty()) none = true else found = codes.first()
+    }
+    val f = found
+    when {
+        f != null -> ScannedDialog(f, onDismiss)
+        none -> AlertDialog(onDismissRequest = onDismiss, confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+            title = { Text("No code found") }, text = { Text("There's no QR code or barcode in this picture that DragWheel can read.") })
+    }
 }

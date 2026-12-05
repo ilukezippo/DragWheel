@@ -67,6 +67,11 @@ sealed class Screen {
     data class PdfSign(val item: Src) : Screen()
     data class View(val item: Src, val wheel: Boolean = false) : Screen()   // a file opened: picture, video, music, PDF, text
     data class Sound(val item: Src) : Screen()
+    data object QrScan : Screen()
+    data object QrMake : Screen()
+    data object Notes : Screen()
+    data object Settings : Screen()
+    data class Note(val id: Long) : Screen()
     data class Trim(val item: Src) : Screen()
     data class Meta(val item: Src) : Screen()
 }
@@ -111,8 +116,10 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
             try {
                 val d = withContext(Dispatchers.IO) { work { p -> jobs.progress = p } }
                 jobs.done = d
+                io.github.ilukezippo.dragwheel.Sounds.finished(ctx)
             } catch (t: Throwable) {
                 jobs.error = t.message ?: t.javaClass.simpleName
+                io.github.ilukezippo.dragwheel.Sounds.finished(ctx)
             } finally {
                 jobs.running = null
                 jobs.changed++
@@ -154,6 +161,11 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
                 runner = runner,
                 wheelFirst = top.wheel,
             )
+            Screen.QrScan -> QrScanScreen(back = { stack.removeAt(stack.lastIndex) })
+            Screen.QrMake -> QrMakeScreen(back = { stack.removeAt(stack.lastIndex) }, run = ::run)
+            Screen.Settings -> SettingsScreen(back = { stack.removeAt(stack.lastIndex) })
+            Screen.Notes -> NotesScreen(back = { stack.removeAt(stack.lastIndex) }, edit = { stack += Screen.Note(it) })
+            is Screen.Note -> NoteEditor(top.id, onClose = { stack.removeAt(stack.lastIndex) })
             is Screen.Sound -> SoundScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.Trim -> TrimScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.Meta -> MetaScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)

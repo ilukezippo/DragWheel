@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"
         tools:ignore="ScopedStorage" />
 
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <application
         android:name=".DragWheelApp"
         android:label="@string/app_name"
@@ -21,6 +24,8 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>
@@ -33,6 +38,8 @@
         <activity
             android:name=".OpenActivity"
             android:exported="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:label="@string/app_name"
             android:taskAffinity=""
             android:excludeFromRecents="true"
@@ -59,6 +66,30 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- sticky notes on the home screen -->
+        <activity
+            android:name=".NoteActivity"
+            android:exported="true"
+            android:taskAffinity=".notes"
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize"
+            android:label="Sticky note">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".NoteWidget"
+            android:exported="true"
+            android:label="Sticky note">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/note_widget_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

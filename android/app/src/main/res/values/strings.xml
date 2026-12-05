@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">DragWheel</string>
+    <string name="note_widget_desc">A DragWheel sticky note on your home screen</string>
 </resources>

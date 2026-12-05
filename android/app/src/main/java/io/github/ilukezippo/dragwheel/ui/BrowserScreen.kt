@@ -41,6 +41,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -214,6 +217,7 @@ fun BrowserScreen(
                                     onClick = { Prefs.showHidden = !Prefs.showHidden; menu = false },
                                 )
                                 DropdownMenuItem(text = { Text("Home") }, onClick = { menu = false; go(null) })
+                                DropdownMenuItem(text = { Text("Settings") }, onClick = { menu = false; open(Screen.Settings) })
                             }
                         }
                     },
@@ -264,7 +268,7 @@ fun BrowserScreen(
         val shown = results ?: files
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 16.dp)) {
             if (dir == null && results == null) {
-                item { StartHeader(go) }
+                item { StartHeader(go, open) }
                 if (!shown.isNullOrEmpty()) item {
                     Text("Recent", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
@@ -396,7 +400,7 @@ private fun FileRow(f: File, checked: Boolean, selecting: Boolean, showPath: Boo
 
 /** The start page: storages with free space, then the usual folders. */
 @Composable
-private fun StartHeader(go: (File) -> Unit) {
+private fun StartHeader(go: (File) -> Unit, open: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val roots = remember { Storage.roots(ctx) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -428,6 +432,23 @@ private fun StartHeader(go: (File) -> Unit) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Storage.quickAccess().forEach { (name, d) ->
                 AssistChip(onClick = { go(d) }, label = { Text(name) }, leadingIcon = { Icon(Icons.Outlined.Folder, null) })
+            }
+        }
+        // the Windows app's extras
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                Triple("Scan QR", Icons.Default.QrCodeScanner, Screen.QrScan),
+                Triple("Make QR", Icons.Default.QrCode2, Screen.QrMake),
+                Triple("Sticky notes", Icons.Default.StickyNote2, Screen.Notes),
+            ).forEach { (label, icon, screen) ->
+                Card(onClick = { open(screen) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(6.dp))
+                        Text(label, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
     }

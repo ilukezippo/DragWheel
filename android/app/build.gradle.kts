@@ -73,5 +73,12 @@ dependencies {
     implementation("androidx.media3:media3-common:$media3")
     implementation("net.jthink:jaudiotagger:3.0.1")                 // music & video tags
     implementation("io.github.maitrungduc1410:ffmpeg-kit-full:9.0.2") // FFmpeg (LGPL): MKV, WEBM, GIF, MP3, WAV, FLAC…
+    val camerax = "1.4.1"
+    implementation("androidx.camera:camera-camera2:$camerax")        // QR scanner
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")       // reads QR codes and barcodes (on the phone, no internet)
+    implementation("com.google.zxing:core:3.5.3")                    // makes QR codes
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     testImplementation("junit:junit:4.13.2")
 }

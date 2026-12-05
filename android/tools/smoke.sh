@@ -50,6 +50,16 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:
 echo "== file manager"
 adb shell am start -W -n $P/.MainActivity; sleep 8; alive start; screen
 tap "Downloads"; screen
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
+echo "== extras: make a QR code, write a sticky note"
+tap "Make QR"; sleep 2; tap "Link or text"; adb shell input text "https://github.com"; sleep 2
+tap "Save picture"; sleep 3; expect "$D/DragWheel/QR https___github.com.png"; tap "Done"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Sticky notes"; sleep 2; tap "New note"; sleep 2; tap "Write here…"; adb shell input text "Shopping"; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
+screen | grep -q Shopping && echo "ok: note saved" || { echo "!! note not saved"; fail=1; }
+adb shell input keyevent KEYCODE_BACK; sleep 2
 
 tool() {     # ⋮, a tool, then "Save a copy" / "Overwrite original" when it asks
   tap "Tools"; tap "$1"; sleep 2

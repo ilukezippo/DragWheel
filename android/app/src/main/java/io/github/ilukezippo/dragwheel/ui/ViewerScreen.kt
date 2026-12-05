@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DonutLarge
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
@@ -101,11 +102,12 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
     var dialog by remember { mutableStateOf<String?>(null) }
     var zoomed by remember { mutableStateOf(false) }
     val dark = current.kind == Kind.IMAGE || current.kind == Kind.VIDEO
+    val inFloat = rememberInFloat()
 
     Scaffold(
         containerColor = if (dark) Color.Black else MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            if (!inFloat) TopAppBar(
                 colors = if (dark) TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Black.copy(alpha = 0.6f), titleContentColor = Color.White,
                     navigationIconContentColor = Color.White, actionIconContentColor = Color.White,
@@ -119,6 +121,8 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     IconButton(onClick = { shareAll(ctx, listOf(current)) }) { Icon(Icons.Default.Share, "Share") }
+                    if (current.kind == Kind.VIDEO || current.kind == Kind.IMAGE)
+                        IconButton(onClick = { float(ctx, current) }) { Icon(Icons.Default.PictureInPictureAlt, "Float") }
                     IconButton(onClick = { wheel = true }) { Icon(Icons.Default.DonutLarge, "Wheel") }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Tools") }
                 },
@@ -214,7 +218,9 @@ fun Player(s: Src, modifier: Modifier) {
         }
     }
     DisposableEffect(s) { onDispose { player.release() } }
+    val inFloat = rememberInFloat()
     AndroidView(
+        update = { it.useController = !inFloat },
         factory = { c ->
             PlayerView(c).apply {
                 this.player = player
@@ -295,4 +301,44 @@ fun TextView(s: Src) {
     if (t == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
     else Text(t, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+}
+
+
+/**
+ * Float, as on Windows: the picture or video in a small window on top of your other apps
+ * (Android's picture-in-picture: drag it anywhere, pinch to size it, tap it for its buttons).
+ */
+fun float(ctx: android.content.Context, s: Src) {
+    val act = ctx.findActivity() ?: return
+    val (w, h) = runCatching {
+        if (s.kind == Kind.VIDEO) MediaTools.info(ctx, s).let { i -> if (i.rotation % 180 == 0) i.width to i.height else i.height to i.width }
+        else io.github.ilukezippo.dragwheel.ImageTools.size(ctx, s) ?: (16 to 9)
+    }.getOrDefault(16 to 9)
+    val r = (w.toFloat() / h.coerceAtLeast(1)).coerceIn(1 / 2.3f, 2.3f)
+    val params = android.app.PictureInPictureParams.Builder()
+        .setAspectRatio(android.util.Rational((r * 1000).toInt(), 1000))
+        .build()
+    runCatching { act.enterPictureInPictureMode(params) }
+}
+
+fun android.content.Context.findActivity(): androidx.activity.ComponentActivity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is androidx.activity.ComponentActivity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+/** True while the app is floating (picture-in-picture): the bars hide, only the picture or video shows. */
+@Composable
+fun rememberInFloat(): Boolean {
+    val act = LocalContext.current.findActivity() ?: return false
+    var pip by remember { mutableStateOf(act.isInPictureInPictureMode) }
+    DisposableEffect(act) {
+        val l = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { pip = it.isInPictureInPictureMode }
+        act.addOnPictureInPictureModeChangedListener(l)
+        onDispose { act.removeOnPictureInPictureModeChangedListener(l) }
+    }
+    return pip
 }

@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.ilukezippo.dragwheel.Sounds
 import io.github.ilukezippo.dragwheel.Src
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -112,7 +113,8 @@ fun WheelOverlay(at: Offset?, title: String, slices: List<Slice>, onDismiss: () 
     var hover by remember { mutableIntStateOf(-1) }
     val grow = remember { Animatable(0.6f) }
     LaunchedEffect(levels.size) { grow.snapTo(0.6f); grow.animateTo(1f, tween(140)) }
-    LaunchedEffect(Unit) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); Sounds.play(ctx, "open") }
     val ring = levels.last()
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))) {
@@ -139,10 +141,12 @@ fun WheelOverlay(at: Offset?, title: String, slices: List<Slice>, onDismiss: () 
         }
         fun choose(i: Int) {
             when {
-                i == -1 -> if (levels.size > 1) { levels.removeAt(levels.lastIndex); titles.removeAt(titles.lastIndex) } else onDismiss()
-                i == -2 -> onDismiss()
+                i == -1 -> if (levels.size > 1) { levels.removeAt(levels.lastIndex); titles.removeAt(titles.lastIndex); Sounds.play(ctx, "select") }
+                           else { Sounds.play(ctx, "close"); onDismiss() }
+                i == -2 -> { Sounds.play(ctx, "close"); onDismiss() }
                 else -> {
                     val s = ring[i]
+                    Sounds.play(ctx, "select")
                     if (s.children != null) { levels += s.children; titles += s.label }
                     else { onDismiss(); s.pick?.invoke() }
                 }
@@ -168,7 +172,7 @@ fun WheelOverlay(at: Offset?, title: String, slices: List<Slice>, onDismiss: () 
                             if ((ch.position - down.position).getDistance() > 12f) moved = true
                             last = ch.position
                             val now = sliceAt(last)
-                            if (now != hover && now >= 0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (now != hover && now >= 0) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); Sounds.play(ctx, "tick") }
                             hover = now
                         }
                         choose(sliceAt(last).let { if (!moved || it != -2) it else -2 })
@@ -224,7 +228,7 @@ fun ToolsSheet(items: List<Src>, onDismiss: () -> Unit, onOpenWith: () -> Unit, 
                onTool: (ToolDef) -> Unit) {
     val ctx = LocalContext.current
     val tools = remember(items) { toolsFor(ctx, items) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(items.singleOrNull()?.name ?: "${items.size} files", style = MaterialTheme.typography.titleMedium,
