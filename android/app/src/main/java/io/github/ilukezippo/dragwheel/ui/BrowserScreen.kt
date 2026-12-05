@@ -309,6 +309,9 @@ fun BrowserScreen(
             openWith = if (f != null && f.isFile) ({ openWith(ctx, Src.OnDisk(f)) }) else null,
             details = if (f != null && f.isFile) ({ details = Src.OnDisk(f) }) else null,
             delete = { dialog = "delete" },
+            // a picture or video: open it and float it over your apps
+            float = if (f != null && f.isFile && fileKind(f).let { it == io.github.ilukezippo.dragwheel.Kind.IMAGE || it == io.github.ilukezippo.dragwheel.Kind.VIDEO })
+                ({ selected.clear(); open(Screen.View(Src.OnDisk(f), float = true)) }) else null,
         ) + (if (f != null) listOf(Slice("Rename", Icons.Default.DriveFileRenameOutline, pick = { dialog = "rename" })) else emptyList()),
             onDismiss = { wheelFor = null })
     }

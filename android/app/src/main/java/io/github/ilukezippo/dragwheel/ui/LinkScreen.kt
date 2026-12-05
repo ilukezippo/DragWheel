@@ -56,6 +56,9 @@ fun youtubeId(url: String): String? {
 /** The first web link in shared text ("Look at this https://youtu.be/… !"). */
 fun firstLink(text: String): String? = Regex("https?://\\S+").find(text)?.value?.trimEnd('.', ',', ')', '!', '"', '\'')
 
+/** Whether YouTube's player is playing (it tells us through the page). */
+@Volatile private var ytPlaying = true
+
 private val VIDEO_EXT = setOf("mp4", "m4v", "webm", "mkv", "mov", "m3u8", "mpd", "mp3", "m4a", "aac", "ogg", "opus", "wav", "flac")
 
 /**
@@ -79,7 +82,8 @@ fun LinkScreen(url: String, back: () -> Unit) {
             back(); return@LaunchedEffect
         }
         if (yt != null && shape == null) launch {
-            shape = withContext(Dispatchers.IO) { youtubeInfo(yt)?.let { it.width to it.height } } ?: (16 to 9)
+            // YouTube's sizes aren't exact (live streams say 4:3 — black bars): only "tall" is trusted, else 16:9
+            shape = withContext(Dispatchers.IO) { youtubeInfo(yt) }?.takeIf { it.height > it.width }?.let { 9 to 16 } ?: (16 to 9)
         }
         // let it start, then float (waiting up to 4 s to know its shape)
         delay(1500)
@@ -124,16 +128,34 @@ fun LinkScreen(url: String, back: () -> Unit) {
                             }
                         }
                         setBackgroundColor(android.graphics.Color.BLACK)
+                        // YouTube's own player, through its IFrame API so the float's buttons can pause and skip
                         val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-                            <style>html,body{margin:0;height:100%;background:#000}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head>
-                            <body><iframe src="https://www.youtube-nocookie.com/embed/$yt?autoplay=1&playsinline=1&rel=0&modestbranding=1"
-                            allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
-                            referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>"""
-                        // YouTube's player needs to know which site it's on: DragWheel's website
+                            <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head>
+                            <body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
+                            var player;
+                            function onYouTubeIframeAPIReady(){ player=new YT.Player('p',{videoId:'$yt',host:'https://www.youtube-nocookie.com',
+                              playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1},
+                              events:{onReady:function(e){e.target.playVideo();},onStateChange:function(e){DW.state(e.data);}}}); }
+                            function dwToggle(){ if(!player)return; if(player.getPlayerState()==1)player.pauseVideo(); else player.playVideo(); }
+                            function dwSeek(s){ if(!player)return; player.seekTo(Math.max(0,player.getCurrentTime()+s),true); }
+                            </script></body></html>"""
+                        addJavascriptInterface(object {
+                            @android.webkit.JavascriptInterface fun state(s: Int) {
+                                ytPlaying = s == 1 || s == 3
+                                post { FloatControls.refresh(ctx) }
+                            }
+                        }, "DW")
                         loadDataWithBaseURL("https://ilukezippo.github.io/", html, "text/html", "utf-8", null)
                     }
                 }
                 DisposableEffect(Unit) { onDispose { web.destroy() } }
+                FloatControls.Use(remember(web) {
+                    object : FloatControls.Target {
+                        override val playing get() = ytPlaying
+                        override fun playPause() { ytPlaying = !ytPlaying; web.evaluateJavascript("dwToggle()", null) }
+                        override fun seekBy(ms: Long) = web.evaluateJavascript("dwSeek(${ms / 1000})", null)
+                    }
+                })
                 AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
             } else if (direct) {
                 val player = remember { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare(); playWhenReady = true } }
@@ -146,9 +168,14 @@ fun LinkScreen(url: String, back: () -> Unit) {
                             }
                         }
                     }
-                    player.addListener(l)
-                    onDispose { player.removeListener(l); player.release() }
+                    val playing = object : androidx.media3.common.Player.Listener {
+                        override fun onIsPlayingChanged(isPlaying: Boolean) = FloatControls.refresh(ctx)
+                    }
+                    player.addListener(l); player.addListener(playing)
+                    onDispose { player.removeListener(l); player.removeListener(playing); player.release() }
                 }
+                FloatControls.Use(remember(player) { FloatControls.of(player) })
+                pauseWhenGone(player)
                 AndroidView(factory = { c -> PlayerView(c).apply { this.player = player } }, update = { it.useController = !inFloat },
                     modifier = Modifier.fillMaxSize())
             }
@@ -156,22 +183,22 @@ fun LinkScreen(url: String, back: () -> Unit) {
     }
 }
 
-private fun pipParams(w: Int, h: Int): android.app.PictureInPictureParams {
+private fun pipParams(ctx: android.content.Context, w: Int, h: Int): android.app.PictureInPictureParams {
     // Android allows shapes between 1 : 2.39 and 2.39 : 1
     val r = (w.toFloat() / h.coerceAtLeast(1)).coerceIn(1 / 2.3f, 2.3f)
-    return android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational((r * 1000).toInt(), 1000)).build()
+    return FloatControls.builder(ctx).setAspectRatio(android.util.Rational((r * 1000).toInt(), 1000)).build()
 }
 
 /** Float with a given shape (width : height). */
 fun floatVideo(ctx: android.content.Context, w: Int, h: Int) {
     val act = ctx.findActivity() ?: return
-    runCatching { act.enterPictureInPictureMode(pipParams(w, h)) }
+    runCatching { act.enterPictureInPictureMode(pipParams(ctx, w, h)) }
 }
 
 /** Change the shape of the float that's showing. */
 fun floatShape(ctx: android.content.Context, w: Int, h: Int) {
     val act = ctx.findActivity() ?: return
-    runCatching { act.setPictureInPictureParams(pipParams(w, h)) }
+    runCatching { act.setPictureInPictureParams(pipParams(ctx, w, h)) }
 }
 
 /** A YouTube video's title and shape, from YouTube's public oEmbed page. */

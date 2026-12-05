@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -160,7 +161,9 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
         val tools = remember(current) { toolsFor(ctx, listOf(current)) }
         WheelOverlay(null, current.name, wheelSlices(tools, { runner.use(it, open) }, open = null,
             share = { shareAll(ctx, listOf(current)) }, openWith = { openWith(ctx, current) }, details = { dialog = "details" },
-            delete = if (current is Src.OnDisk) ({ dialog = "delete" }) else null), onDismiss = { wheel = false })
+            delete = if (current is Src.OnDisk) ({ dialog = "delete" }) else null,
+            float = if (current.kind == Kind.VIDEO || current.kind == Kind.IMAGE) ({ float(ctx, current) }) else null),
+            onDismiss = { wheel = false })
     }
     FileDialogs(listOf(current), dialog, jobs, onClose = { dialog = null }, afterDelete = back)
 }
@@ -210,6 +213,7 @@ fun ZoomImage(model: Any, desc: String, onZoomed: (Boolean) -> Unit) {
         return Offset(o.x.coerceIn(-mx.coerceAtLeast(0f), mx.coerceAtLeast(0f)), o.y.coerceIn(-my.coerceAtLeast(0f), my.coerceAtLeast(0f)))
     }
     fun settle() = scope.launch {
+        if (!off.value.x.isFinite() || !off.value.y.isFinite() || !scale.value.isFinite()) { scale.snapTo(1f); off.snapTo(Offset.Zero) }
         if (scale.value <= 1f) {
             launch { scale.animateTo(1f, springy) }
             off.animateTo(Offset.Zero, springyOff)
@@ -246,22 +250,33 @@ fun ZoomImage(model: Any, desc: String, onZoomed: (Boolean) -> Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     var zooming = false
+                    // follow the fingers with our own numbers (the animations catch up a moment later)
+                    var sc = scale.value
+                    var o = off.value
                     do {
                         val e = awaitPointerEvent()
                         val fingers = e.changes.count { it.pressed }
                         // one finger on an unzoomed picture: leave it to the pager (swipe to the next picture)
-                        if (fingers >= 2 || scale.value > 1.01f) {
-                            zooming = true
+                        if (fingers >= 2 || (fingers == 1 && sc > 1.01f)) {
+                            val c = e.calculateCentroid(useCurrent = true)
                             val zoom = e.calculateZoom()
                             val pan = e.calculatePan()
-                            val c = e.calculateCentroid(useCurrent = true)
-                            val center = Offset(box.width / 2f, box.height / 2f)
-                            val newScale = (scale.value * zoom).coerceIn(0.4f, 10f)
-                            val k = newScale / scale.value
-                            val newOff = off.value + pan + (c - center - off.value) * (1f - k)
-                            scope.launch { scale.snapTo(newScale); off.snapTo(newOff) }
-                            onZoomed(true)
-                            e.changes.forEach { if (it.positionChanged()) it.consume() }
+                            // the moment a finger lifts there's no middle point: skipping it keeps the picture
+                            // from flying off (the black screen)
+                            if (c.isSpecified && zoom.isFinite() && pan.x.isFinite() && pan.y.isFinite()) {
+                                zooming = true
+                                val center = Offset(box.width / 2f, box.height / 2f)
+                                val newScale = (sc * zoom).coerceIn(0.4f, 10f)
+                                val k = newScale / sc
+                                val newOff = o + pan + (c - center - o) * (1f - k)
+                                if (newOff.x.isFinite() && newOff.y.isFinite()) {
+                                    sc = newScale; o = newOff
+                                    val (a, b) = sc to o
+                                    scope.launch { scale.snapTo(a); off.snapTo(b) }
+                                    onZoomed(true)
+                                }
+                                e.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
                         }
                     } while (e.changes.any { it.pressed })
                     if (zooming) settle()
@@ -285,6 +300,14 @@ fun Player(s: Src, modifier: Modifier) {
     }
     DisposableEffect(s) { onDispose { player.release() } }
     pauseWhenGone(player, keepMusic = s.kind == Kind.AUDIO)
+    // the float's ⏪ ⏯ ⏩ buttons
+    FloatControls.Use(remember(player) { FloatControls.of(player) })
+    DisposableEffect(player) {
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) = FloatControls.refresh(ctx)
+        }
+        player.addListener(l); onDispose { player.removeListener(l) }
+    }
     val inFloat = rememberInFloat()
     AndroidView(
         update = { it.useController = !inFloat },
@@ -375,7 +398,7 @@ fun float(ctx: android.content.Context, s: Src) {
         else io.github.ilukezippo.dragwheel.ImageTools.size(ctx, s) ?: (16 to 9)
     }.getOrDefault(16 to 9)
     val r = (w.toFloat() / h.coerceAtLeast(1)).coerceIn(1 / 2.3f, 2.3f)
-    val params = android.app.PictureInPictureParams.Builder()
+    val params = FloatControls.builder(ctx)
         .setAspectRatio(android.util.Rational((r * 1000).toInt(), 1000))
         .build()
     runCatching { act.enterPictureInPictureMode(params) }

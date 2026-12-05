@@ -17,7 +17,7 @@ object MetaTools {
     fun supports(s: Src): Boolean = when (s.kind) {
         Kind.IMAGE -> ImgFormat.of(s.ext) != null
         Kind.AUDIO -> s.ext in setOf("mp3", "m4a", "flac", "ogg", "wav", "aac", "wma", "opus")
-        Kind.VIDEO -> s.ext in setOf("mp4", "m4v", "mov")
+        Kind.VIDEO -> s.ext in VIDEO_EXT
         Kind.PDF -> true
         else -> false
     }
@@ -38,6 +38,15 @@ object MetaTools {
         FieldKey.GENRE to "Genre", FieldKey.COMMENT to "Comment",
     )
 
+    // videos: FFmpeg reads and writes these (MP4/MOV keep them in their usual tags, MKV/WEBM in their own)
+    private val VIDEO_EXT = setOf("mp4", "m4v", "mov", "3gp", "mkv", "webm")
+    private val VIDEO = listOf(
+        Triple("title", "Title", ""), Triple("artist", "Artist", ""), Triple("album", "Album", ""),
+        Triple("date", "Year or date", "2026"), Triple("genre", "Genre", ""),
+        Triple("description", "Description", ""), Triple("comment", "Comment", ""), Triple("copyright", "Copyright", "© 2026 …"),
+        Triple("creation_time", "Date recorded", "2026-12-31T18:30:00Z"),
+    )
+
     private val PDF = listOf("title" to "Title", "author" to "Author", "subject" to "Subject", "keywords" to "Keywords")
 
     /** A copy to read and edit (a shared file has no path; a file on storage is edited in a copy too). */
@@ -48,6 +57,7 @@ object MetaTools {
     }
 
     fun read(ctx: Context, s: Src): List<Field> {
+        if (s.kind == Kind.VIDEO) return readVideo(ctx, s)
         val f = copyOf(ctx, s)
         try {
             return when (s.kind) {
@@ -75,6 +85,7 @@ object MetaTools {
 
     /** Write the new values into a copy of the file, then save it (over the original or next to it). */
     fun write(ctx: Context, s: Src, values: Map<String, String>, overwrite: Boolean): Done {
+        if (s.kind == Kind.VIDEO) return writeVideo(ctx, s, values, overwrite)
         val f = copyOf(ctx, s)
         try {
             when (s.kind) {
@@ -115,6 +126,37 @@ object MetaTools {
             }
         } finally {
             f.delete()
+        }
+    }
+
+    // ------------------------------------------------------------------ videos (FFmpeg: no re-encoding, just the info)
+
+    private fun readVideo(ctx: Context, s: Src): List<Field> {
+        val input = (s as? Src.OnDisk)?.file?.path ?: com.arthenica.ffmpegkit.FFmpegKitConfig.getSafParameterForRead(ctx, (s as Src.Shared).uri)
+        val info = com.arthenica.ffmpegkit.FFprobeKit.getMediaInformation(input)?.mediaInformation
+            ?: throw Exception("Couldn't read this video")
+        val tags = info.tags
+        fun tag(k: String): String = tags?.let { t -> t.keys().asSequence().firstOrNull { it.equals(k, true) }?.let { t.optString(it) } } ?: ""
+        return VIDEO.map { (k, label, hint) -> Field(k, label, tag(k), hint) }
+    }
+
+    private fun writeVideo(ctx: Context, s: Src, values: Map<String, String>, overwrite: Boolean): Done {
+        val input = (s as? Src.OnDisk)?.file?.path ?: com.arthenica.ffmpegkit.FFmpegKitConfig.getSafParameterForRead(ctx, (s as Src.Shared).uri)
+        val out = File(ctx.cacheDir, "meta-out-${System.nanoTime()}.${s.ext}")
+        try {
+            val args = mutableListOf("-hide_banner", "-y", "-i", input, "-map", "0", "-c", "copy", "-map_metadata", "0")
+            values.forEach { (k, v) -> args += listOf("-metadata", "$k=${v.trim()}") }    // empty removes it
+            if (s.ext in setOf("mp4", "m4v", "mov", "3gp")) args += listOf("-movflags", "+faststart")
+            args += out.path
+            val session = com.arthenica.ffmpegkit.FFmpegKit.executeWithArguments(args.toTypedArray())
+            if (!com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) || !out.exists() || out.length() == 0L)
+                throw Exception(session.allLogsAsString?.lines()?.lastOrNull { it.contains("Error", true) || it.contains("Invalid", true) }
+                    ?.trim()?.take(300) ?: "Couldn't save the video's info")
+            return Actions.saved(ctx, s, overwrite) {
+                Storage.write(ctx, s, "${s.baseName} (info).${s.ext}", s.mime) { o -> out.inputStream().use { it.copyTo(o) } }
+            }
+        } finally {
+            out.delete()
         }
     }
 }

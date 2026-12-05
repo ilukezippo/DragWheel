@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -83,9 +84,11 @@ fun wheelSlices(
     tools: List<ToolDef>, use: (ToolDef) -> Unit,
     open: (() -> Unit)?, share: () -> Unit, openWith: (() -> Unit)?, details: (() -> Unit)?, delete: (() -> Unit)?,
     select: (() -> Unit)? = null,
+    float: (() -> Unit)? = null,
 ): List<Slice> {
     val out = mutableListOf<Slice>()
     open?.let { out += Slice("Open", Icons.Outlined.FolderOpen, pick = it) }
+    float?.let { out += Slice("Float", Icons.Default.PictureInPictureAlt, pick = it) }
     out += Slice("Share", Icons.Default.Share, pick = share)
     tools.groupBy { it.group }.forEach { (group, list) ->
         out += if (list.size == 1) Slice(list[0].label, list[0].icon, pick = { use(list[0]) })
