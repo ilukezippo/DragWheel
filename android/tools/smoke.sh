@@ -11,9 +11,12 @@ screen() {   # the texts on screen, one line
   adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | sed 's/text="//;s/"$//' | tr '\n' '|'
   echo
 }
-find() {
+find() {     # the exact text first ("Compress", not "Compress to ZIP"), else text starting with it
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | grep -o "\(text\|content-desc\)=\"$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+'
+  x=$(adb shell cat /sdcard/ui.xml)
+  m=$(echo "$x" | grep -o "\(text\|content-desc\)=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1)
+  [ -z "$m" ] && [ -z "${EXACT:-}" ] && m=$(echo "$x" | grep -o "\(text\|content-desc\)=\"$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | tail -1)
+  echo "$m" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+'
 }
 tap() {      # tap the thing showing this text (the last one: a dialog's button rather than its title); scroll to it
   b=$(find "$1"); [ -z "$b" ] && { sleep 2; b=$(find "$1"); }       # still opening
@@ -97,8 +100,8 @@ if [ -f test.mp4 ]; then
   adb push test.mp4 $D/test.mp4
   adb shell am start -W -a android.intent.action.VIEW -d file://$D/test.mp4 -t video/mp4 -n $P/.OpenActivity
   sleep 6; alive video; screen; tap "Close"
-  tool "Compress"; tap "720p (smaller)"; sleep 1; tap "Save a copy"; sleep 25; screen; expect "$D/test (compressed).mp4"; tap "Done"
-  tool "Sound only (M4A)" "" 20; expect "$D/test.m4a"; tap "Done"
+  EXACT=1 tool "Compress"; tap "720p (smaller)"; sleep 1; tap "Save a copy"; sleep 25; screen; expect "$D/test (compressed).mp4"; tap "Done"
+  tool "M4A" "" 20; expect "$D/test.m4a"; tap "Done"
   tool "Rotate right" "Save a copy" 25; expect "$D/test (rotated).mp4"; tap "Done"
   tool "Trim"; sleep 4; screen; tap "Save"; tap "Save a copy"; sleep 25; expect "$D/test (trimmed).mp4"; tap "Done"
   echo "== music"
