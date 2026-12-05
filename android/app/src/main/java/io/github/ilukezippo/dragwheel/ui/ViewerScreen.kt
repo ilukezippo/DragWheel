@@ -284,6 +284,7 @@ fun Player(s: Src, modifier: Modifier) {
         }
     }
     DisposableEffect(s) { onDispose { player.release() } }
+    pauseWhenGone(player, keepMusic = s.kind == Kind.AUDIO)
     val inFloat = rememberInFloat()
     AndroidView(
         update = { it.useController = !inFloat },
@@ -387,6 +388,19 @@ fun android.content.Context.findActivity(): androidx.activity.ComponentActivity?
         c = c.baseContext
     }
     return null
+}
+
+/** The float was closed (or the app left): stop the video so it doesn't keep playing unseen. Music keeps playing. */
+@Composable
+fun pauseWhenGone(player: androidx.media3.common.Player, keepMusic: Boolean = false) {
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner, player) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP && !keepMusic) player.pause()
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
 }
 
 /** True while the app is floating (picture-in-picture): the bars hide, only the picture or video shows. */

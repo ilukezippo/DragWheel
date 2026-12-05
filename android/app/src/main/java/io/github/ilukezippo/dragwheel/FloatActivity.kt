@@ -113,21 +113,41 @@ class FloatActivity : ComponentActivity() {
 
     private fun treePath(uri: Uri): String? = runCatching { docIdPath(DocumentsContract.getTreeDocumentId(uri)) }.getOrNull()
 
-    /** "primary:DCIM/Camera" → /storage/emulated/0/DCIM/Camera; "1A2B-3C4D:Music" → /storage/1A2B-3C4D/Music. */
+    /** "primary:DCIM/Camera" → /storage/emulated/0/DCIM/Camera; "1A2B-3C4D:Music" → /storage/1A2B-3C4D/Music;
+     *  "image:1234" (Images, Videos, Recent) → that photo's real path. */
     private fun docIdPath(id: String): String? {
         if (id.startsWith("raw:")) return id.removePrefix("raw:")
+        val (vol0, rest) = id.substringBefore(':') to id.substringAfter(':', "")
+        if (vol0 in setOf("image", "video", "audio", "document") && rest.toLongOrNull() != null) return mediaIdPath(rest.toLong())
         val vol = id.substringBefore(':')
         val rel = id.substringAfter(':', "")
         val root = if (vol == "primary") Storage.internal.path else "/storage/$vol"
-        return File(root, rel).takeIf { it.exists() }?.path
+        return File(root, rel).takeIf { it.exists() && real(it.path) }?.path
     }
 
-    /** The photo picker gives media IDs: ask Android's media index for the file's path. */
-    private fun mediaPath(uri: Uri): String? = runCatching {
-        contentResolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+    /**
+     * The photo picker gives its own links whose "path" is a temporary stand-in (…/.transforms/synthetic/picker/…)
+     * that disappears later — the widget then said "not found". The link ends with the photo's number in
+     * Android's media index: look up the real file there.
+     */
+    private fun mediaPath(uri: Uri): String? {
+        uri.lastPathSegment?.toLongOrNull()?.let { id -> mediaIdPath(id)?.let { return it } }
+        return runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }?.takeIf { real(it) }
+        }.getOrNull()
+    }
+
+    private fun mediaIdPath(id: Long): String? = runCatching {
+        contentResolver.query(android.provider.MediaStore.Files.getContentUri("external"),
+            arrayOf(android.provider.MediaStore.MediaColumns.DATA), "${android.provider.BaseColumns._ID}=?", arrayOf(id.toString()), null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
-        }?.takeIf { File(it).exists() }
+        }?.takeIf { real(it) }
     }.getOrNull()
+
+    /** A real file that stays (not one of Android's temporary stand-ins). */
+    private fun real(path: String) = !path.contains("/.transforms/") && File(path).exists()
 
     /** A file we can't find a path for (from another app): a copy kept by DragWheel. */
     private fun copyIn(uri: Uri): String? = runCatching {

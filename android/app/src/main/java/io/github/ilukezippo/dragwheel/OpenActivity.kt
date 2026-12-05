@@ -39,6 +39,19 @@ class OpenActivity : ComponentActivity() {
         setContent { DragWheelTheme { App(opened = items, onClose = { finish() }, first = first) } }
     }
 
+    // the float was closed with its ✕: close this too, so nothing keeps playing unseen
+    private var floated = false
+    override fun onPictureInPictureModeChanged(inFloat: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inFloat, newConfig)
+        if (inFloat) floated = true
+        else if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) finish()
+    }
+    override fun onStop() {
+        super.onStop()
+        if (floated && !isInPictureInPictureMode) finish()
+    }
+    override fun onResume() { super.onResume(); if (!isInPictureInPictureMode) floated = false }
+
     private fun sourcesOf(i: Intent): List<Src> {
         val uris = mutableListOf<Uri>()
         when (i.action) {

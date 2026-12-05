@@ -33,6 +33,12 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 
 /** The YouTube video ID in a link (youtube.com/watch?v=…, youtu.be/…, /shorts/…, /live/…, /embed/…), or null. */
 fun youtubeId(url: String): String? {
@@ -64,15 +70,26 @@ fun LinkScreen(url: String, back: () -> Unit) {
     val yt = remember(url) { youtubeId(url) }
     val direct = remember(url) { Uri.parse(url).lastPathSegment?.substringAfterLast('.', "")?.lowercase() in VIDEO_EXT }
     val inFloat = rememberInFloat()
+    // the video's shape: Shorts are tall; other YouTube videos ask YouTube; video links tell the player
+    var shape by remember(url) { mutableStateOf<Pair<Int, Int>?>(if (url.contains("/shorts/")) 9 to 16 else null) }
 
     LaunchedEffect(url) {
         if (yt == null && !direct) {             // a web page: the browser is the right place for it
             runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))) }
             back(); return@LaunchedEffect
         }
-        delay(1500)                             // let it start, then float
-        floatVideo(ctx, 16, 9)
+        if (yt != null && shape == null) launch {
+            shape = withContext(Dispatchers.IO) { youtubeInfo(yt)?.let { it.width to it.height } } ?: (16 to 9)
+        }
+        // let it start, then float (waiting up to 4 s to know its shape)
+        delay(1500)
+        var waited = 0
+        while (shape == null && waited < 2500) { delay(100); waited += 100 }
+        val (w, h) = shape ?: (16 to 9)
+        floatVideo(ctx, w, h)
     }
+    // the shape became known while floating: the float takes the video's shape
+    LaunchedEffect(shape, inFloat) { val sh = shape; if (inFloat && sh != null) floatShape(ctx, sh.first, sh.second) }
 
     Scaffold(
         containerColor = Color.Black,
@@ -83,7 +100,7 @@ fun LinkScreen(url: String, back: () -> Unit) {
                 title = { Text(if (yt != null) "YouTube" else (Uri.parse(url).lastPathSegment ?: url), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
-                    IconButton(onClick = { floatVideo(ctx, 16, 9) }) { Icon(Icons.Default.PictureInPictureAlt, "Float") }
+                    IconButton(onClick = { val (w, h) = shape ?: (16 to 9); floatVideo(ctx, w, h) }) { Icon(Icons.Default.PictureInPictureAlt, "Float") }
                     IconButton(onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))) } }) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open in the app")
                     }
@@ -120,7 +137,18 @@ fun LinkScreen(url: String, back: () -> Unit) {
                 AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
             } else if (direct) {
                 val player = remember { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare(); playWhenReady = true } }
-                DisposableEffect(Unit) { onDispose { player.release() } }
+                DisposableEffect(Unit) {
+                    val l = object : androidx.media3.common.Player.Listener {
+                        override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) {
+                            if (v.width > 0 && v.height > 0) {
+                                val r = v.unappliedRotationDegrees % 180 != 0
+                                shape = if (r) v.height to v.width else v.width to v.height
+                            }
+                        }
+                    }
+                    player.addListener(l)
+                    onDispose { player.removeListener(l); player.release() }
+                }
                 AndroidView(factory = { c -> PlayerView(c).apply { this.player = player } }, update = { it.useController = !inFloat },
                     modifier = Modifier.fillMaxSize())
             }
@@ -128,10 +156,31 @@ fun LinkScreen(url: String, back: () -> Unit) {
     }
 }
 
+private fun pipParams(w: Int, h: Int): android.app.PictureInPictureParams {
+    // Android allows shapes between 1 : 2.39 and 2.39 : 1
+    val r = (w.toFloat() / h.coerceAtLeast(1)).coerceIn(1 / 2.3f, 2.3f)
+    return android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational((r * 1000).toInt(), 1000)).build()
+}
+
 /** Float with a given shape (width : height). */
 fun floatVideo(ctx: android.content.Context, w: Int, h: Int) {
     val act = ctx.findActivity() ?: return
-    runCatching {
-        act.enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(w, h)).build())
-    }
+    runCatching { act.enterPictureInPictureMode(pipParams(w, h)) }
 }
+
+/** Change the shape of the float that's showing. */
+fun floatShape(ctx: android.content.Context, w: Int, h: Int) {
+    val act = ctx.findActivity() ?: return
+    runCatching { act.setPictureInPictureParams(pipParams(w, h)) }
+}
+
+/** A YouTube video's title and shape, from YouTube's public oEmbed page. */
+data class YtInfo(val title: String, val width: Int, val height: Int)
+
+fun youtubeInfo(id: String): YtInfo? = runCatching {
+    val u = java.net.URL("https://www.youtube.com/oembed?format=json&url=" +
+        java.net.URLEncoder.encode("https://www.youtube.com/watch?v=$id", "UTF-8"))
+    val c = (u.openConnection() as java.net.HttpURLConnection).apply { connectTimeout = 6000; readTimeout = 6000 }
+    val o = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+    YtInfo(o.optString("title"), o.optInt("width", 16).coerceAtLeast(1), o.optInt("height", 9).coerceAtLeast(1))
+}.getOrNull()

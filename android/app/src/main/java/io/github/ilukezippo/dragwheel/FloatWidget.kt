@@ -34,11 +34,18 @@ data class Floated(val kind: String, val target: String, val name: String) {   /
  * floating over your apps), a file, a folder or a link. Tap opens it.
  */
 class FloatWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = ids.forEach { draw(ctx, mgr, it) }
+    // drawing reads the picture or a video frame: done off the main thread so the home screen never waits
+    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = later { ids.forEach { draw(ctx, mgr, it) } }
 
-    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, options: android.os.Bundle?) = draw(ctx, mgr, id)
+    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, options: android.os.Bundle?) =
+        later { draw(ctx, mgr, id) }
 
-    override fun onDeleted(ctx: Context, ids: IntArray) {
+    private fun later(work: () -> Unit) {
+        val done = goAsync()
+        Thread { try { runCatching(work) } finally { done.finish() } }.start()
+    }
+
+    override fun onDeleted(ctx: Context, ids: IntArray) {   // the website icons stay: other widgets may use them
         val e = prefs(ctx).edit()
         ids.forEach { e.remove("w$it") }
         e.apply()
@@ -63,7 +70,7 @@ class FloatWidget : AppWidgetProvider() {
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)))
                 mgr.updateAppWidget(id, v); return
             }
-            val file = File(f.target)
+            val file = File(f.target).let { if (it.exists() || f.kind != "file") it else recover(ctx, id, f) ?: it }
             val kind = if (f.kind == "file") kindOf(mimeOf(file.name), file.extension.lowercase()) else null
             val picture = when (kind) {
                 Kind.IMAGE -> runCatching { thumb(file, 900) }.getOrNull()
@@ -78,6 +85,11 @@ class FloatWidget : AppWidgetProvider() {
             } else {
                 val icon = when (f.kind) { "folder" -> R.drawable.ic_float_folder; "link" -> R.drawable.ic_float_link; else -> R.drawable.ic_float_file }
                 card(v, icon, if (f.kind == "file" && !file.exists()) "${f.name}\n(not found)" else f.name)
+                if (f.kind == "link") {
+                    val site = siteIcon(ctx, f.target)
+                    if (site.exists()) runCatching { BitmapFactory.decodeFile(site.path) }.getOrNull()?.let { v.setImageViewBitmap(R.id.float_icon, it) }
+                    else fetchSite(ctx, id, f)               // the website's icon (and a YouTube video's title), once
+                }
             }
             val open = when (f.kind) {
                 // a YouTube link plays floating in DragWheel; other links open in the browser
@@ -91,6 +103,49 @@ class FloatWidget : AppWidgetProvider() {
             }
             v.setOnClickPendingIntent(R.id.float_root, pending(ctx, id, open))
             mgr.updateAppWidget(id, v)
+        }
+
+        /**
+         * Widgets added with test7 kept the photo picker's temporary stand-in path, which later vanished ("not found").
+         * That path ends with the photo's number in Android's media index: find the real file and remember it.
+         */
+        private fun recover(ctx: Context, id: Int, f: Floated): File? {
+            if (!f.target.contains("/.transforms/")) return null
+            val mediaId = File(f.target).nameWithoutExtension.toLongOrNull() ?: return null
+            val path = runCatching {
+                ctx.contentResolver.query(android.provider.MediaStore.Files.getContentUri("external"),
+                    arrayOf(android.provider.MediaStore.MediaColumns.DATA), "${android.provider.BaseColumns._ID}=?",
+                    arrayOf(mediaId.toString()), null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()?.takeIf { File(it).exists() } ?: return null
+            set(ctx, id, f.copy(target = path, name = File(path).name))
+            return File(path)
+        }
+
+        /** Where a website's icon is kept: one per site. */
+        private fun siteIcon(ctx: Context, url: String): File {
+            val host = Uri.parse(url).host?.removePrefix("www.")?.removePrefix("m.") ?: "site"
+            return File(File(ctx.filesDir, "floats/icons").apply { mkdirs() }, host.replace(Regex("[^A-Za-z0-9.-]"), "_") + ".png")
+        }
+
+        private val fetching = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+
+        /** Fetch the website's icon (and a YouTube video's title for its name), then draw the widget again. */
+        fun fetchSite(ctx: Context, id: Int, f: Floated) {
+            if (!fetching.add(id)) return
+            val app = ctx.applicationContext
+            Thread {
+                try {
+                    io.github.ilukezippo.dragwheel.ui.youtubeId(f.target)?.let { yt ->
+                        io.github.ilukezippo.dragwheel.ui.youtubeInfo(yt)?.title?.takeIf { it.isNotBlank() }?.let { t ->
+                            get(app, id)?.let { cur -> set(app, id, cur.copy(name = t)) }
+                        }
+                    }
+                    val out = siteIcon(app, f.target)
+                    if (!out.exists()) Favicon.get(f.target)?.let { if (it.width > 192) Bitmap.createScaledBitmap(it, 192, 192 * it.height / it.width, true) else it }?.let { b -> out.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                    if (out.exists() || get(app, id)?.name != f.name) draw(app, AppWidgetManager.getInstance(app), id)
+                } catch (_: Throwable) {
+                } finally { fetching.remove(id) }
+            }.start()
         }
 
         private fun card(v: RemoteViews, icon: Int, name: String) {
