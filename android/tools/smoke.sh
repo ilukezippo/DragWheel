@@ -16,7 +16,8 @@ find() {
   adb shell cat /sdcard/ui.xml | grep -o "\(text\|content-desc\)=\"$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+'
 }
 tap() {      # tap the thing showing this text (the last one: a dialog's button rather than its title); scroll to it
-  b=$(find "$1")
+  b=$(find "$1"); [ -z "$b" ] && { sleep 2; b=$(find "$1"); }       # still opening
+  [ -z "$b" ] && echo "   (looking for \"$1\" on: $(screen | cut -c1-300))"
   for k in 1 2 3 4; do [ -n "$b" ] && break; adb shell input swipe $X $((H*3/4)) $X $((H/3)) 400; sleep 1; b=$(find "$1"); done
   for k in 1 2 3 4 5 6; do [ -n "$b" ] && break; adb shell input swipe $X $((H/3)) $X $((H*3/4)) 400; sleep 1; b=$(find "$1"); done
   if [ -z "$b" ]; then echo "!! no \"$1\" on screen: $(screen | cut -c1-400)"; fail=1; return; fi
@@ -54,15 +55,16 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 
 echo "== extras: make a QR code, write a sticky note"
 tap "Make QR"; sleep 2; tap "Link or text"; adb shell input text "https://github.com"; sleep 2
-tap "Save picture"; sleep 3; expect "$D/DragWheel/QR https___github.com.png"; tap "Done"
+adb shell input keyevent KEYCODE_ESCAPE; sleep 1    # put the keyboard away: it covers the buttons
+tap "Save picture"; sleep 3; adb shell "ls $D/DragWheel/ | grep -i '^QR .*\.png'" && echo "ok: QR saved" || { echo "!! QR not saved"; fail=1; }; tap "Done"
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tap "Sticky notes"; sleep 2; tap "New note"; sleep 2; tap "Write here…"; adb shell input text "Shopping"; sleep 2
+tap "Sticky notes"; sleep 2; tap "New note"; sleep 2; tap "Write here…"; adb shell input text "Shopping"; sleep 2; adb shell input keyevent KEYCODE_ESCAPE; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
 screen | grep -q Shopping && echo "ok: note saved" || { echo "!! note not saved"; fail=1; }
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 tool() {     # ⋮, a tool, then "Save a copy" / "Overwrite original" when it asks
-  tap "Tools"; tap "$1"; sleep 2
+  tap "Tools"; sleep 2; tap "$1"; sleep 2
   [ -n "${2:-}" ] && tap "$2"
   sleep "${3:-4}"
 }

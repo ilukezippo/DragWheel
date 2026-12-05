@@ -199,11 +199,16 @@ fun QrMakeScreen(back: () -> Unit, run: (String, Work) -> Unit) {
         TopAppBar(title = { Text("Make QR code") }, navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            OutlinedTextField(text, { text = it }, label = { Text("Link or text") }, modifier = Modifier.fillMaxWidth())
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            OutlinedTextField(text, { text = it }, label = { Text("Link or text") }, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { keyboard?.hide() }))
             qr?.let { b ->
                 Image(b.asImageBitmap(), "QR code", Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = {
+                        keyboard?.hide()
                         val t = text
                         run("Saving…") { Done(listOf(Storage.writeToDownloads(ctx, "QR ${t.take(30).replace(Regex("[^A-Za-z0-9 ._-]"), "_")}.png", "image/png") {
                             makeQr(t).compress(Bitmap.CompressFormat.PNG, 100, it) })) }
