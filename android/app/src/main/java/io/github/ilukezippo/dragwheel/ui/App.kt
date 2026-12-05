@@ -65,7 +65,7 @@ sealed class Screen {
     data class Crop(val item: Src) : Screen()
     data class PdfPages(val item: Src) : Screen()
     data class PdfSign(val item: Src) : Screen()
-    data class View(val item: Src, val wheel: Boolean = false) : Screen()   // a file opened: picture, video, music, PDF, text
+    data class View(val item: Src, val wheel: Boolean = false, val float: Boolean = false) : Screen()   // a file opened: picture, video, music, PDF, text
     data class Sound(val item: Src) : Screen()
     data object QrScan : Screen()
     data object QrMake : Screen()
@@ -74,6 +74,7 @@ sealed class Screen {
     data class Note(val id: Long) : Screen()
     data class Trim(val item: Src) : Screen()
     data class Meta(val item: Src) : Screen()
+    data class Link(val url: String) : Screen()            // a shared link: YouTube or a video link plays floating
 }
 
 /** Files DragWheel shows itself; anything else opens on its tools page. */
@@ -93,10 +94,10 @@ class Jobs {
 }
 
 @Composable
-fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
+fun App(opened: List<Src>?, onClose: (() -> Unit)?, first: Screen? = null) {
     val ctx = LocalContext.current
     val stack = remember {
-        mutableStateListOf<Screen>(if (opened != null) screenFor(opened, wheel = true) else Screen.Browse(null))
+        mutableStateListOf<Screen>(first ?: if (opened != null) screenFor(opened, wheel = true) else Screen.Browse(null))
     }
     val jobs = remember { Jobs() }
     val scope = rememberCoroutineScope()
@@ -132,7 +133,7 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val top = stack.last()
-        if (opened == null && !access) {
+        if (opened == null && first !is Screen.Link && !access) {
             AccessScreen()
         } else when (top) {
             is Screen.Browse -> BrowserScreen(
@@ -160,7 +161,9 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
                 open = { stack += it },
                 runner = runner,
                 wheelFirst = top.wheel,
+                floatFirst = top.float,
             )
+            is Screen.Link -> LinkScreen(top.url, back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onClose?.invoke() })
             Screen.QrScan -> QrScanScreen(back = { stack.removeAt(stack.lastIndex) })
             Screen.QrMake -> QrMakeScreen(back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             Screen.Settings -> SettingsScreen(back = { stack.removeAt(stack.lastIndex) })

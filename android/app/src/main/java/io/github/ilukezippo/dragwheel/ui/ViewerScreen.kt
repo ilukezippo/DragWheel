@@ -92,8 +92,10 @@ import kotlinx.coroutines.withContext
 /** Opening a file: shown like any file manager shows it (picture, video, music, PDF, text); the tools are in ⋮. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit, runner: ToolRunner, wheelFirst: Boolean = false) {
+fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit, runner: ToolRunner, wheelFirst: Boolean = false, floatFirst: Boolean = false) {
     val ctx = LocalContext.current
+    // opened from a Float widget: play it floating over your apps
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (floatFirst) { kotlinx.coroutines.delay(700); float(ctx, item) } }
     // pictures: swipe through the other pictures in the same folder
     val gallery = remember(item, jobs.changed) {
         val f = (item as? Src.OnDisk)?.file

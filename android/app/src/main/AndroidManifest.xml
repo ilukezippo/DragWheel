@@ -91,6 +91,29 @@
                 android:resource="@xml/note_widget_info" />
         </receiver>
 
+        <!-- Float on the home screen: a picture, video, file, folder or link -->
+        <activity
+            android:name=".FloatActivity"
+            android:exported="true"
+            android:taskAffinity=".float"
+            android:excludeFromRecents="true"
+            android:label="Float">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".FloatWidget"
+            android:exported="true"
+            android:label="Float">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/float_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

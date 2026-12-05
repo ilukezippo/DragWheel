@@ -9,14 +9,34 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import io.github.ilukezippo.dragwheel.ui.App
 import io.github.ilukezippo.dragwheel.ui.DragWheelTheme
+import io.github.ilukezippo.dragwheel.ui.Screen
 
 /** A file opened with DragWheel ("Open with") or shared to it from any app: straight to what you can do with it. */
 class OpenActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_PATH = "path"      // a file on the phone (a Float widget's file)
+        const val EXTRA_FLOAT = "float"    // play it floating straight away
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val items = sourcesOf(intent)
-        setContent { DragWheelTheme { App(opened = items, onClose = { finish() }) } }
+        val path = intent.getStringExtra(EXTRA_PATH)
+        val items = if (path != null) listOf(Src.OnDisk(java.io.File(path))) else sourcesOf(intent)
+        // a shared link (YouTube's Share → DragWheel): play it floating
+        val link = if (items.isEmpty() && intent.action == Intent.ACTION_SEND)
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { io.github.ilukezippo.dragwheel.ui.firstLink(it) } else null
+        val first: Screen? = when {
+            link != null -> Screen.Link(link)
+            path != null -> items.single().let { if (io.github.ilukezippo.dragwheel.ui.viewable(it))
+                Screen.View(it, wheel = false, float = intent.getBooleanExtra(EXTRA_FLOAT, false)) else Screen.Files(items) }
+            else -> null
+        }
+        if (items.isEmpty() && link == null) {
+            android.widget.Toast.makeText(this, "Nothing to open", android.widget.Toast.LENGTH_SHORT).show()
+            finish(); return
+        }
+        setContent { DragWheelTheme { App(opened = items, onClose = { finish() }, first = first) } }
     }
 
     private fun sourcesOf(i: Intent): List<Src> {

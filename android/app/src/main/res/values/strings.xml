@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">DragWheel</string>
+    <string name="float_widget_desc">Float a picture, video, file, folder or link on your home screen</string>
     <string name="note_widget_desc">A DragWheel sticky note on your home screen</string>
 </resources>
