@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
@@ -81,7 +82,7 @@ import kotlinx.coroutines.withContext
 /** Opening a file: shown like any file manager shows it (picture, video, music, PDF, text); the tools are in ⋮. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit, runner: ToolRunner) {
+fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit, runner: ToolRunner, wheelFirst: Boolean = false) {
     val ctx = LocalContext.current
     // pictures: swipe through the other pictures in the same folder
     val gallery = remember(item, jobs.changed) {
@@ -96,6 +97,7 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
     val pager = rememberPagerState(initialPage = gallery.indexOfFirst { it == item }.coerceAtLeast(0)) { pictures.size }
     val current = pictures.getOrElse(pager.currentPage) { item }
     var menu by remember { mutableStateOf(false) }
+    var wheel by remember { mutableStateOf(wheelFirst) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var zoomed by remember { mutableStateOf(false) }
     val dark = current.kind == Kind.IMAGE || current.kind == Kind.VIDEO
@@ -117,14 +119,8 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     IconButton(onClick = { shareAll(ctx, listOf(current)) }) { Icon(Icons.Default.Share, "Share") }
-                    Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Tools") }
-                        ToolsMenu(menu, current, onDismiss = { menu = false },
-                            onOpenWith = { openWith(ctx, current) },
-                            onDetails = { dialog = "details" },
-                            onDelete = { dialog = "delete" },
-                            onTool = { runner.use(it, open) })
-                    }
+                    IconButton(onClick = { wheel = true }) { Icon(Icons.Default.DonutLarge, "Wheel") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Tools") }
                 },
             )
         },
@@ -141,6 +137,15 @@ fun ViewerScreen(item: Src, jobs: Jobs, back: () -> Unit, open: (Screen) -> Unit
                 else -> Box(Modifier.fillMaxSize().padding(16.dp)) { Preview(current) }
             }
         }
+    }
+    if (menu) ToolsSheet(listOf(current), onDismiss = { menu = false }, onOpenWith = { openWith(ctx, current) },
+        onDetails = { dialog = "details" }, onDelete = if (current is Src.OnDisk) ({ dialog = "delete" }) else null,
+        onTool = { runner.use(it, open) })
+    if (wheel) {
+        val tools = remember(current) { toolsFor(ctx, listOf(current)) }
+        WheelOverlay(null, current.name, wheelSlices(tools, { runner.use(it, open) }, open = null,
+            share = { shareAll(ctx, listOf(current)) }, openWith = { openWith(ctx, current) }, details = { dialog = "details" },
+            delete = if (current is Src.OnDisk) ({ dialog = "delete" }) else null), onDismiss = { wheel = false })
     }
     FileDialogs(listOf(current), dialog, jobs, onClose = { dialog = null }, afterDelete = back)
 }

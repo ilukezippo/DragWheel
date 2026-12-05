@@ -59,7 +59,7 @@ tool() {     # ⋮, a tool, then "Save a copy" / "Overwrite original" when it as
 
 echo "== share a picture: it opens in the picture viewer"
 adb shell am start -W -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM file://$D/test.png -n $P/.OpenActivity
-sleep 6; alive share; screen
+sleep 6; alive share; screen; tap "Close"   # it opens with the wheel
 tool "WebP" "Save a copy"; screen; expect "$D/test.webp"; tap "Done"
 tool "PDF"; expect "$D/test.pdf"; tap "Done"
 tool "Compress" ; tap "Compress"; sleep 1; tap "Save a copy"; sleep 4; expect "$D/test (compressed).jpg"; tap "Done"
@@ -68,10 +68,12 @@ tool "Edit info (metadata)"; sleep 3; screen; tap "Save"; tap "Save a copy"; sle
 tool "Crop &amp; resize"; sleep 4; tap "1:1"; tap "Save copy"; sleep 4; expect "$D/test (edited).png"; tap "Done"
 tool "Rotate right" "Overwrite original"; screen; adb shell "ls \"$D/test (rotated).png\"" >/dev/null 2>&1 && { echo "!! overwrite made a copy"; fail=1; } || echo "ok: overwritten"; expect "$D/test.png"; tap "Done"
 tool "Compress to ZIP"; expect "$D/test.zip"; tap "Done"
+echo "== the wheel"
+tap "Wheel"; sleep 2; screen; tap "Close"
 
 echo "== a PDF in the PDF viewer"
 adb shell am start -W -a android.intent.action.VIEW -d file://$D/test.pdf -t application/pdf -n $P/.OpenActivity
-sleep 5; alive pdf; screen
+sleep 5; alive pdf; screen; tap "Close"
 tool "Pages"; sleep 3; screen; adb shell input keyevent KEYCODE_BACK; sleep 2
 tool "Split into pages"; expect "$D/test - page 1.pdf"; tap "Done"
 tool "JPG pictures"; expect "$D/test - page 1.jpg"; tap "Done"
@@ -80,14 +82,14 @@ echo "== a video in the player"
 if [ -f test.mp4 ]; then
   adb push test.mp4 $D/test.mp4
   adb shell am start -W -a android.intent.action.VIEW -d file://$D/test.mp4 -t video/mp4 -n $P/.OpenActivity
-  sleep 6; alive video; screen
+  sleep 6; alive video; screen; tap "Close"
   tool "Compress"; tap "720p (smaller)"; sleep 1; tap "Save a copy"; sleep 25; screen; expect "$D/test (compressed).mp4"; tap "Done"
   tool "Sound only (M4A)" "" 20; expect "$D/test.m4a"; tap "Done"
   tool "Rotate right" "Save a copy" 25; expect "$D/test (rotated).mp4"; tap "Done"
   tool "Trim"; sleep 4; screen; tap "Save"; tap "Save a copy"; sleep 25; expect "$D/test (trimmed).mp4"; tap "Done"
   echo "== music"
   adb shell am start -W -a android.intent.action.VIEW -d file://$D/test.m4a -t audio/mp4 -n $P/.OpenActivity
-  sleep 5; alive music; screen
+  sleep 5; alive music; screen; tap "Close"
   tool "Edit info (metadata)"; sleep 3; screen; tap "Save"; tap "Save a copy"; sleep 4; expect "$D/test (info).m4a"; tap "Done"
 else
   echo "(no test video: ffmpeg missing)"

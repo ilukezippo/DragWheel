@@ -65,7 +65,8 @@ sealed class Screen {
     data class Crop(val item: Src) : Screen()
     data class PdfPages(val item: Src) : Screen()
     data class PdfSign(val item: Src) : Screen()
-    data class View(val item: Src) : Screen()            // a file opened: picture, video, music, PDF, text
+    data class View(val item: Src, val wheel: Boolean = false) : Screen()   // a file opened: picture, video, music, PDF, text
+    data class Sound(val item: Src) : Screen()
     data class Trim(val item: Src) : Screen()
     data class Meta(val item: Src) : Screen()
 }
@@ -74,7 +75,8 @@ sealed class Screen {
 fun viewable(s: Src) = s.kind in setOf(io.github.ilukezippo.dragwheel.Kind.IMAGE, io.github.ilukezippo.dragwheel.Kind.VIDEO,
     io.github.ilukezippo.dragwheel.Kind.AUDIO, io.github.ilukezippo.dragwheel.Kind.PDF, io.github.ilukezippo.dragwheel.Kind.TEXT)
 
-fun screenFor(items: List<Src>): Screen = items.singleOrNull()?.takeIf { viewable(it) }?.let { Screen.View(it) } ?: Screen.Files(items)
+fun screenFor(items: List<Src>, wheel: Boolean = false): Screen =
+    items.singleOrNull()?.takeIf { viewable(it) }?.let { Screen.View(it, wheel) } ?: Screen.Files(items)
 
 /** A tool running: its name and progress, shown over everything until it's done. */
 class Jobs {
@@ -89,7 +91,7 @@ class Jobs {
 fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
     val ctx = LocalContext.current
     val stack = remember {
-        mutableStateListOf<Screen>(if (opened != null) screenFor(opened) else Screen.Browse(null))
+        mutableStateListOf<Screen>(if (opened != null) screenFor(opened, wheel = true) else Screen.Browse(null))
     }
     val jobs = remember { Jobs() }
     val scope = rememberCoroutineScope()
@@ -132,6 +134,9 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
                 go = { d -> if (d == null) { stack.clear(); stack += Screen.Browse(null) } else stack += Screen.Browse(d) },
                 up = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
                 openFiles = { stack += screenFor(it) },
+                openTools = { stack += Screen.Files(it) },
+                open = { stack += it },
+                runner = runner,
                 run = ::run,
             )
             is Screen.Files -> FilesScreen(
@@ -147,7 +152,9 @@ fun App(opened: List<Src>?, onClose: (() -> Unit)?) {
                 back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onClose?.invoke() },
                 open = { stack += it },
                 runner = runner,
+                wheelFirst = top.wheel,
             )
+            is Screen.Sound -> SoundScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.Trim -> TrimScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.Meta -> MetaScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)
             is Screen.PdfPages -> PdfPagesScreen(top.item, back = { stack.removeAt(stack.lastIndex) }, run = ::run)

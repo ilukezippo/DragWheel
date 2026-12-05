@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.Unarchive
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.ilukezippo.dragwheel.Actions
 import io.github.ilukezippo.dragwheel.Done
+import io.github.ilukezippo.dragwheel.Ff
 import io.github.ilukezippo.dragwheel.ImgFormat
 import io.github.ilukezippo.dragwheel.Kind
 import io.github.ilukezippo.dragwheel.MediaTools
@@ -83,6 +85,7 @@ fun toolsFor(ctx: Context, items: List<Src>): List<ToolDef> {
                 Actions.convertImages(ctx, items, f, 92, p)
             }
         }
+        Ff.IMAGE.forEach { f -> job("Convert to", f.label, Icons.Default.Transform, "Converting to ${f.label}…", true, ffEach(ctx, items, f)) }
         job("Convert to", "PDF", Icons.Default.PictureAsPdf, "Making a PDF…") { Actions.makePdf(ctx, items) }
         if (one != null) t += ToolDef("Edit", "Crop & resize", Icons.Default.Crop, ToolAction.Open(Screen.Crop(one)))
         job("Edit", "Rotate left", Icons.AutoMirrored.Filled.RotateLeft, "Rotating…", true) { p -> Actions.rotateFlip(ctx, items, "left", p) }
@@ -105,7 +108,9 @@ fun toolsFor(ctx: Context, items: List<Src>): List<ToolDef> {
             Done(outs)
         }
         job("Convert to", "MP4", Icons.Default.Transform, "Converting to MP4…", true, each("MP4", MediaTools.Edit(), "converted"))
-        job("Convert to", "Sound only (M4A)", Icons.Default.MusicNote, "Taking the sound…", false, each("M4A", MediaTools.Edit(audioOnly = true), "sound"))
+        Ff.VIDEO.forEach { f -> job("Convert to", f.label, Icons.Default.Transform, "Converting to ${f.label}…", f.ext != "gif", ffEach(ctx, items, f)) }
+        Ff.AUDIO.forEach { f -> job("Sound only", f.label, Icons.Default.MusicNote, "Taking the sound as ${f.label}…", false, ffEach(ctx, items, f)) }
+        if (one != null) t += ToolDef("Edit", "Change sound", Icons.Default.LibraryMusic, ToolAction.Open(Screen.Sound(one)))
         job("Edit", "Rotate right", Icons.AutoMirrored.Filled.RotateRight, "Rotating…", true, each("", MediaTools.Edit(rotate = 90f), "rotated"))
         job("Edit", "Rotate left", Icons.AutoMirrored.Filled.RotateLeft, "Rotating…", true, each("", MediaTools.Edit(rotate = -90f), "rotated"))
         job("Edit", "Flip ↔", Icons.Default.Flip, "Flipping…", true, each("", MediaTools.Edit(flipH = true), "flipped"))
@@ -123,9 +128,7 @@ fun toolsFor(ctx: Context, items: List<Src>): List<ToolDef> {
     // ---- music
     if (kinds == setOf(Kind.AUDIO)) {
         if (one != null) t += ToolDef("Edit", "Trim", Icons.Default.ContentCut, ToolAction.Open(Screen.Trim(one)))
-        job("Convert to", "M4A (AAC)", Icons.Default.Transform, "Converting…", true) { p ->
-            Done(items.mapIndexed { i, s -> MediaTools.run(ctx, s, MediaTools.Edit(), "converted") { x -> p((i + x) / items.size) }.outputs }.flatten())
-        }
+        Ff.AUDIO.forEach { f -> job("Convert to", f.label, Icons.Default.Transform, "Converting to ${f.label}…", true, ffEach(ctx, items, f)) }
     }
 
     // ---- PDFs
@@ -154,6 +157,11 @@ fun toolsFor(ctx: Context, items: List<Src>): List<ToolDef> {
     if (one != null && one.ext == "zip") job("Archive", "Extract", Icons.Default.Unarchive, "Extracting…") { p -> Actions.unzip(ctx, one, p) }
     else job("Archive", "Compress to ZIP", Icons.Outlined.Archive, "Making a ZIP…") { p -> Actions.zip(ctx, items, p) }
     return t
+}
+
+/** An FFmpeg conversion for each file. */
+private fun ffEach(ctx: Context, items: List<Src>, f: Ff.Format): Work = { p ->
+    Done(items.mapIndexed { i, s -> Ff.convert(ctx, s, f, { x -> p((i + x) / items.size) }).outputs }.flatten())
 }
 
 /** Runs tools: their little questions, then "Overwrite original or save a copy?", then the job. */

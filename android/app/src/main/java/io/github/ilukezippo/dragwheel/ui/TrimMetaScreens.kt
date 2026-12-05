@@ -167,3 +167,49 @@ fun MetaScreen(item: Src, back: () -> Unit, run: (String, Work) -> Unit) {
         back()
     }
 }
+
+/** Give a video another sound: pick a song, replace the sound or mix it in, set its volume. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SoundScreen(item: Src, back: () -> Unit, run: (String, Work) -> Unit) {
+    val ctx = LocalContext.current
+    var song by remember { mutableStateOf<Src?>(null) }
+    var mix by remember { mutableStateOf(false) }
+    var volume by remember { mutableStateOf(1f) }
+    var saving by remember { mutableStateOf(false) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) song = runCatching { Src.from(ctx, uri) }.getOrNull()
+    }
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Change sound") }, navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
+    }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(item.name, style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = { pick.launch("audio/*") }, modifier = Modifier.fillMaxWidth()) {
+                Text(song?.let { "Sound: ${it.name}" } ?: "Pick a song or sound…")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilterChip(selected = !mix, onClick = { mix = false }, label = { Text("Replace the sound") })
+                androidx.compose.material3.FilterChip(selected = mix, onClick = { mix = true }, label = { Text("Mix with the video's sound") })
+            }
+            Text("Song volume: ${(volume * 100).toInt()}%")
+            androidx.compose.material3.Slider(volume, { volume = it }, valueRange = 0.1f..2f)
+            Text("The song repeats if it's shorter than the video, and stops where the video ends.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { saving = true }, enabled = song != null, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+        }
+    }
+    if (saving) SaveChoiceDialog(onDismiss = { saving = false }) { overwrite ->
+        saving = false
+        val s = song ?: return@SaveChoiceDialog
+        val m = mix; val v = volume
+        run("Changing the sound…") { p ->
+            val before = io.github.ilukezippo.dragwheel.Storage.overwrite
+            io.github.ilukezippo.dragwheel.Storage.overwrite = overwrite
+            try { io.github.ilukezippo.dragwheel.Ff.replaceAudio(ctx, item, s, m, v, p) }
+            finally { io.github.ilukezippo.dragwheel.Storage.overwrite = before }
+        }
+        back()
+    }
+}

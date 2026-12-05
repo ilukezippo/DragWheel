@@ -18,6 +18,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        ndk { abiFilters += listOf("arm64-v8a") }   // FFmpeg for 64-bit phones (every phone of the last years)
     }
 
     signingConfigs {
@@ -45,6 +46,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    packaging { jniLibs { useLegacyPackaging = true } }   // FFmpeg's libraries compressed in the APK (much smaller download)
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
@@ -70,5 +72,6 @@ dependencies {
     implementation("androidx.media3:media3-effect:$media3")
     implementation("androidx.media3:media3-common:$media3")
     implementation("net.jthink:jaudiotagger:3.0.1")                 // music & video tags
+    implementation("io.github.maitrungduc1410:ffmpeg-kit-full:9.0.2") // FFmpeg (LGPL): MKV, WEBM, GIF, MP3, WAV, FLAC…
     testImplementation("junit:junit:4.13.2")
 }

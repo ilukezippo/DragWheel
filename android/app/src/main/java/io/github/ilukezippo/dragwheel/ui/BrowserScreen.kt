@@ -5,6 +5,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,6 +110,9 @@ fun BrowserScreen(
     go: (File?) -> Unit,
     up: () -> Unit,
     openFiles: (List<Src>) -> Unit,
+    openTools: (List<Src>) -> Unit,
+    open: (Screen) -> Unit,
+    runner: ToolRunner,
     run: (String, suspend ((Float) -> Unit) -> Done) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -112,6 +124,8 @@ fun BrowserScreen(
     var menu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }      // "rename", "newfolder", "delete", "details"
+    var wheelFor by remember { mutableStateOf<Pair<File, Offset>?>(null) }   // long-pressed file, where
+    var details by remember { mutableStateOf<Src?>(null) }
 
     LaunchedEffect(dir, jobs.changed, Prefs.showHidden, Prefs.sort) {
         files = withContext(Dispatchers.IO) {
@@ -129,7 +143,10 @@ fun BrowserScreen(
         if (selected.isNotEmpty()) selected.clear() else { searching = false; query = "" }
     }
 
-    fun open(f: File) {
+    val press = remember { mutableMapOf<String, Offset>() }
+    val rowPos = remember { mutableMapOf<String, Offset>() }
+
+    fun openFile(f: File) {
         if (selected.isNotEmpty()) { if (!selected.remove(f)) selected += f; return }
         if (f.isDirectory) go(f) else openFiles(listOf(Src.OnDisk(f)))
     }
@@ -205,7 +222,10 @@ fun BrowserScreen(
         },
         bottomBar = {
             when {
-                selected.isNotEmpty() -> BottomAppBar {
+                selected.isNotEmpty() -> Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).navigationBarsPadding().padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
                     BarButton(Icons.Default.ContentCopy, "Copy") { Clipboard.files = selected.toList(); Clipboard.cut = false; selected.clear() }
                     BarButton(Icons.Default.ContentCut, "Move") { Clipboard.files = selected.toList(); Clipboard.cut = true; selected.clear() }
                     BarButton(Icons.Default.Share, "Share") {
@@ -215,7 +235,7 @@ fun BrowserScreen(
                     }
                     if (selected.size == 1) BarButton(Icons.Default.DriveFileRenameOutline, "Rename") { dialog = "rename" }
                     BarButton(Icons.Default.Delete, "Delete") { dialog = "delete" }
-                    BarButton(Icons.Outlined.AutoAwesome, "Tools") { openFiles(selected.map { Src.OnDisk(it) }); selected.clear() }
+                    BarButton(Icons.Outlined.AutoAwesome, "Tools") { openTools(selected.map { Src.OnDisk(it) }); selected.clear() }
                 }
                 Clipboard.files.isNotEmpty() && dir != null -> BottomAppBar {
                     Text(
@@ -259,13 +279,31 @@ fun BrowserScreen(
                 FileRow(
                     f, checked = f in selected, selecting = selected.isNotEmpty(), showPath = results != null || dir == null,
                     modifier = Modifier.combinedClickable(
-                        onClick = { open(f) },
-                        onLongClick = { if (f !in selected) selected += f },
-                    ),
+                        onClick = { openFile(f) },
+                        onLongClick = { if (selected.isNotEmpty()) { if (!selected.remove(f)) selected += f } else wheelFor = f to (press[f.path] ?: Offset.Unspecified) },
+                    ).pointerInput(f) {
+                        awaitEachGesture { val d = awaitFirstDown(requireUnconsumed = false); press[f.path] = rowPos[f.path].let { (it ?: Offset.Zero) + d.position } }
+                    }.onGloballyPositioned { rowPos[f.path] = it.positionInRoot() },
                 )
             }
         }
     }
+
+    wheelFor?.let { (f, at) ->
+        val src = Src.OnDisk(f)
+        val tools = remember(f) { if (f.isDirectory) toolsFor(ctx, listOf(src)).filter { it.group == "Archive" } else toolsFor(ctx, listOf(src)) }
+        WheelOverlay(at.takeIf { it.isSpecified }, f.name, wheelSlices(
+            tools, { runner.use(it, open) },
+            open = { openFile(f) },
+            share = { if (f.isFile) Storage.share(ctx, listOf(Storage.uriFor(ctx, f)), mimeOf(f.name)) },
+            openWith = if (f.isFile) ({ openWith(ctx, src) }) else null,
+            details = if (f.isFile) ({ details = src }) else null,
+            delete = { selected.clear(); selected += f; dialog = "delete" },
+            select = { selected += f },
+        ) + listOf(Slice("Rename", Icons.Default.DriveFileRenameOutline, pick = { selected.clear(); selected += f; dialog = "rename" })),
+            onDismiss = { wheelFor = null })
+    }
+    details?.let { s -> FileDialogs(listOf(s), "details", jobs, onClose = { details = null }, afterDelete = {}) }
 
     when (dialog) {
         "newfolder" -> NameDialog("New folder", "", "Create", onDismiss = { dialog = null }) { name ->
@@ -302,13 +340,13 @@ fun BrowserScreen(
 }
 
 @Composable
-private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.padding(horizontal = 2.dp),
+        Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        IconButton(onClick = onClick) { Icon(icon, label) }
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        Icon(icon, label, Modifier.padding(6.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 
