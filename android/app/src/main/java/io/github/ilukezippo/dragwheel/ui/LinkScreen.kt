@@ -132,23 +132,39 @@ fun LinkScreen(url: String, back: () -> Unit) {
                         val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
                             <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head>
                             <body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
-                            var player;
-                            function onYouTubeIframeAPIReady(){ player=new YT.Player('p',{videoId:'$yt',host:'https://www.youtube-nocookie.com',
-                              playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1},
-                              events:{onReady:function(e){e.target.playVideo();},onStateChange:function(e){DW.state(e.data);}}}); }
+                            var player, ctl=1;
+                            function make(controls, start){
+                              ctl=controls;
+                              var v={autoplay:1,playsinline:1,rel:0,modestbranding:1,controls:controls};
+                              if(start>0) v.start=start;
+                              player=new YT.Player('p',{videoId:'$yt',host:'https://www.youtube-nocookie.com',playerVars:v,
+                                events:{onReady:function(e){e.target.playVideo();},onStateChange:function(e){DW.state(e.data);}}}); }
+                            function onYouTubeIframeAPIReady(){ make(1,0); }
+                            // floating: YouTube's controls can't be tapped there, so they go and the float's buttons take over
+                            function dwControls(c){ if(!player||c==ctl)return; var t=0; try{t=Math.floor(player.getCurrentTime());}catch(x){}
+                              try{player.destroy();}catch(x){} if(!document.getElementById('p')){var d=document.createElement('div'); d.id='p'; document.body.appendChild(d);} make(c,t); }
                             function dwToggle(){ if(!player)return; if(player.getPlayerState()==1)player.pauseVideo(); else player.playVideo(); }
                             function dwSeek(s){ if(!player)return; player.seekTo(Math.max(0,player.getCurrentTime()+s),true); }
                             </script></body></html>"""
                         addJavascriptInterface(object {
                             @android.webkit.JavascriptInterface fun state(s: Int) {
                                 ytPlaying = s == 1 || s == 3
+                                post { FloatControls.refresh(ctx) }
                             }
                         }, "DW")
                         loadDataWithBaseURL("https://ilukezippo.github.io/", html, "text/html", "utf-8", null)
                     }
                 }
                 DisposableEffect(Unit) { onDispose { web.destroy() } }
-                // no float buttons of ours here: YouTube shows its own controls when you tap the video
+                // in the float, taps don't reach YouTube: our ⏪ ⏯ ⏩ buttons there, YouTube's own controls in the app
+                LaunchedEffect(inFloat) { web.evaluateJavascript("dwControls(${if (inFloat) 0 else 1})", null) }
+                FloatControls.Use(remember(web) {
+                    object : FloatControls.Target {
+                        override val playing get() = ytPlaying
+                        override fun playPause() { ytPlaying = !ytPlaying; web.evaluateJavascript("dwToggle()", null) }
+                        override fun seekBy(ms: Long) = web.evaluateJavascript("dwSeek(${ms / 1000})", null)
+                    }
+                })
                 AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
             } else if (direct) {
                 val player = remember { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(url)); prepare(); playWhenReady = true } }
