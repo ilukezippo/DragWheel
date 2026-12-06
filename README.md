@@ -22,6 +22,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.0/DragWheel-Android-1.0.0.apk"><img src="assets/download-android-button.svg" width="340" alt="Download DragWheel for Android"></a>
+</p>
+
+<p align="center">
   <a href="https://ilukezippo.github.io/DragWheel/#video"><img src="assets/demo.gif" width="720" alt="Drag a HEIC photo, tap Shift, drop it on JPG: DragWheel converts it next to the original"></a><br>
   <sub>▶ <a href="https://ilukezippo.github.io/DragWheel/#video">Watch the full video</a> (under 2 minutes): Float, sticky notes, photo and PDF editing, Send to phone</sub>
 </p>
@@ -47,9 +51,17 @@
 
 ## DragWheel for Android
 
-DragWheel on your phone: a **file manager that converts and edits**. Browse your storage, or open or share any file to DragWheel from another app, and pick what to do with it: pictures to JPG, PNG, WebP or PDF, crop & resize with printable photo sizes, rotate, compress, remove the location, ZIP and unzip. Video, music and PDF tools are coming next.
+DragWheel on your phone: a **file manager that converts and edits**. Browse your storage, or open or share any file to DragWheel from another app, and pick what to do on the wheel or in the ⋮ menu:
 
-<p align="center"><a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.0/DragWheel-Android-1.0.0.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-ff8c1a?style=for-the-badge&logo=android&logoColor=white" alt="Download DragWheel for Android"></a></p>
+- **Pictures:** JPG, PNG, WebP, PDF, BMP, TIFF, ICO; crop & resize with printable photo sizes, rotate, compress, remove the location
+- **Videos and music:** trim with a preview, compress, MP4, MKV, MOV, WEBM, GIF, MP3, M4A, WAV, FLAC…; change a video's sound
+- **PDFs:** pages, sign, split, merge, compress, to pictures or text
+- **Edit info** of photos, songs, videos and PDFs; each edit asks: overwrite the original or save a copy
+- **Float** a video or a shared YouTube link over your apps; Float and sticky-note **widgets** for your home screen; **QR codes**; ZIP
+
+<!--ANDROID-SHOTS-->
+
+<p align="center"><a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.0/DragWheel-Android-1.0.0.apk"><img src="assets/download-android-button.svg" width="340" alt="Download DragWheel for Android"></a></p>
 
 Android 9 or newer. Its source is in [android/](android), with its own [changelog](android/CHANGELOG.md).
 
