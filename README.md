@@ -59,7 +59,17 @@ DragWheel on your phone: a **file manager that converts and edits**. Browse your
 - **Edit info** of photos, songs, videos and PDFs; each edit asks: overwrite the original or save a copy
 - **Float** a video or a shared YouTube link over your apps; Float and sticky-note **widgets** for your home screen; **QR codes**; ZIP
 
-<!--ANDROID-SHOTS-->
+<p align="center">
+  <img src="docs/img/android-wheel.webp" width="200" alt="Share a file to DragWheel: it opens on the wheel">
+  <img src="docs/img/android-home.webp" width="200" alt="File manager: storage, folders, recent files">
+  <img src="docs/img/android-video-tools.webp" width="200" alt="Video: trim, change sound, MKV, MP3 and more">
+</p>
+
+<p align="center">
+  <img src="docs/img/android-crop.webp" width="200" alt="Crop & resize, then overwrite or save a copy">
+  <img src="docs/img/android-pdf.webp" width="200" alt="PDF reader">
+  <img src="docs/img/android-notes.webp" width="200" alt="Sticky notes, also as home-screen widgets">
+</p>
 
 <p align="center"><a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.0/DragWheel-Android-1.0.0.apk"><img src="assets/download-android-button.svg" width="340" alt="Download DragWheel for Android"></a></p>
 

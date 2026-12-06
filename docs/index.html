@@ -184,6 +184,10 @@ h2 { font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -0.02em; line-height: 
 .wide { margin-bottom: 40px; }
 .gallery { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; align-items: start; }
 .gallery .stack { display: grid; gap: 28px; }
+.phones { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 230px); gap: 22px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 14px; margin-top: 36px; }
+.phones figure { margin: 0; scroll-snap-align: start; }
+.phones img { display: block; width: 100%; height: auto; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(0,0,0,.25); }
+.phones figcaption { font-size: 14px; color: var(--muted); margin-top: 10px; }
 
 .formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 40px; margin: 0; }
 .formats div { padding: 16px 0; border-bottom: 1px solid var(--line); }
@@ -227,6 +231,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
       <a class="hide-sm" href="#how">How it works</a>
       <a class="hide-sm" href="#new">New in 1.2.4</a>
       <a class="hide-sm" href="#browser">Browser</a>
+      <a class="hide-sm" href="#android">Android</a>
       <a class="hide-sm" href="#formats">Formats</a>
       <a href="https://github.com/ilukezippo/DragWheel">GitHub</a>
     </nav>
@@ -435,7 +440,20 @@ footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
         <li><h3>Convert and edit</h3><p>Pictures, videos, music and PDFs: convert to dozens of formats, crop, trim, compress, rotate, change a video's sound, edit the info. Each edit asks: overwrite the original, or save a copy?</p></li>
         <li><h3>Float, notes and QR</h3><p>Float a video or a YouTube link over your apps, put pictures, files and links on your home screen, write sticky notes as widgets, scan and make QR codes.</p></li>
       </ol>
-      <!--ANDROID-SHOTS-->
+      <div class="phones">
+        <figure><img src="img/android-wheel.webp" width="540" height="1200" loading="lazy" alt="Share a file to DragWheel: it opens on the wheel"><figcaption>Share a file to DragWheel: it opens on the wheel</figcaption></figure>
+        <figure><img src="img/android-wheel-convert.webp" width="540" height="1200" loading="lazy" alt="Convert to: JPG, PNG, WebP, PDF, BMP, TIFF, ICO"><figcaption>Convert to: JPG, PNG, WebP, PDF, BMP, TIFF, ICO</figcaption></figure>
+        <figure><img src="img/android-home.webp" width="540" height="1200" loading="lazy" alt="File manager: storage, folders, recent files"><figcaption>File manager: storage, folders, recent files</figcaption></figure>
+        <figure><img src="img/android-folder.webp" width="540" height="1200" loading="lazy" alt="A folder of photos"><figcaption>A folder of photos</figcaption></figure>
+        <figure><img src="img/android-photo-tools.webp" width="540" height="1200" loading="lazy" alt="Every tool in the ⋮ menu"><figcaption>Every tool in the ⋮ menu</figcaption></figure>
+        <figure><img src="img/android-crop.webp" width="540" height="1200" loading="lazy" alt="Crop & resize, then overwrite or save a copy"><figcaption>Crop & resize, then overwrite or save a copy</figcaption></figure>
+        <figure><img src="img/android-video-tools.webp" width="540" height="1200" loading="lazy" alt="Video: trim, change sound, MKV, MP3 and more"><figcaption>Video: trim, change sound, MKV, MP3 and more</figcaption></figure>
+        <figure><img src="img/android-video.webp" width="540" height="1200" loading="lazy" alt="Video player, with Float"><figcaption>Video player, with Float</figcaption></figure>
+        <figure><img src="img/android-pdf.webp" width="540" height="1200" loading="lazy" alt="PDF reader"><figcaption>PDF reader</figcaption></figure>
+        <figure><img src="img/android-pdf-tools.webp" width="540" height="1200" loading="lazy" alt="PDF: pages, sign, split, compress"><figcaption>PDF: pages, sign, split, compress</figcaption></figure>
+        <figure><img src="img/android-notes.webp" width="540" height="1200" loading="lazy" alt="Sticky notes, also as home-screen widgets"><figcaption>Sticky notes, also as home-screen widgets</figcaption></figure>
+        <figure><img src="img/android-qr.webp" width="540" height="1200" loading="lazy" alt="Make and scan QR codes"><figcaption>Make and scan QR codes</figcaption></figure>
+      </div>
       <p class="cta" style="margin-top:24px"><a class="btn btn-main btn-big" href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.0/DragWheel-Android-1.0.0.apk"><svg class="dl-icon" viewBox="-24 -24 48 48" aria-hidden="true" fill="currentColor"><circle r="22" fill-opacity=".18"/><path d="M-12.5 6 A12.5 12.5 0 0 1 12.5 6 Z"/><path d="M-8 -7.5 L-5 -2.5 M8 -7.5 L5 -2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="-5" cy="1" r="1.7" fill="#f58a10"/><circle cx="5" cy="1" r="1.7" fill="#f58a10"/></svg><span class="dl-text"><span class="dl-main">Download for Android</span><span class="dl-sub">Free · Android 9 and newer · APK</span></span></a></p>
       <p class="keys">Android 9 or newer. Not on Google Play yet: your phone asks once to allow installing apps from your browser.</p>
     </div>
