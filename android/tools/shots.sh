@@ -23,7 +23,7 @@ tap() {
   sleep 3
 }
 shot() {     # shot <name>: the screen, 540 px wide WebP, into the log
-  adb shell screencap -p /sdcard/s.png && adb pull -q /sdcard/s.png "shot-$1.png" >/dev/null 2>&1
+  adb shell screencap -p /data/local/tmp/s.png && adb pull -q /data/local/tmp/s.png "shot-$1.png" >/dev/null 2>&1
   [ -s "shot-$1.png" ] || adb emu screenrecord screenshot "$PWD/shot-$1.png" >/dev/null 2>&1
   [ -s "shot-$1.png" ] || { echo "!! no screenshot for $1"; return; }
   python3 - "$1" <<'PY'
@@ -98,32 +98,34 @@ tap "Make QR" && { tap "Link or text"; text "https://ilukezippo.github.io/DragWh
 adb shell am force-stop $P
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 8; shot home
 
-# a folder of photos, then the wheel on three of them
+# a folder of photos
+adb shell am force-stop $P
 adb shell am start -W -n $P/.MainActivity --es dir /sdcard/Pictures/Holiday >/dev/null; sleep 6; shot folder
+adb shell am force-stop $P
 
 # a photo shared to DragWheel: it opens on the wheel
 adb shell am start -W -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM "file:///sdcard/Pictures/Holiday/Sunset.jpg" -n $P/.OpenActivity >/dev/null
 sleep 6; shot wheel
-tap "Convert" && { sleep 1; shot wheel-convert; }
-adb shell input keyevent KEYCODE_BACK; sleep 1; tap "Close"; sleep 2; shot photo
+tap "Convert" && { sleep 1; shot wheel-convert; tap "Back"; sleep 1; }
+tap "Close"; sleep 2; shot photo
 tap "Tools" && { sleep 2; shot photo-tools; adb shell input keyevent KEYCODE_BACK; sleep 2; }
 tap "Tools" && { tap "Crop" && { sleep 3; shot crop; }; }
 adb shell am force-stop $P
 
 # a video
-adb shell am start -W -a android.intent.action.VIEW -d "file://$D/Beach trip.mp4" -t video/mp4 -n $P/.OpenActivity >/dev/null
+adb shell am start -W -a android.intent.action.VIEW -d "file://$D/Beach%20trip.mp4" -t video/mp4 -n $P/.OpenActivity >/dev/null
 sleep 6; tap "Close"; sleep 3; shot video
 tap "Tools" && { sleep 2; shot video-tools; }
 adb shell am force-stop $P
 
 # a PDF
-adb shell am start -W -a android.intent.action.VIEW -d "file://$D/Trip report.pdf" -t application/pdf -n $P/.OpenActivity >/dev/null
+adb shell am start -W -a android.intent.action.VIEW -d "file://$D/Trip%20report.pdf" -t application/pdf -n $P/.OpenActivity >/dev/null
 sleep 6; tap "Close"; sleep 3; shot pdf
 tap "Tools" && { sleep 2; shot pdf-tools; }
 adb shell am force-stop $P
 
 # music
-adb shell am start -W -a android.intent.action.VIEW -d "file://$D/Summer song.mp3" -t audio/mpeg -n $P/.OpenActivity >/dev/null
+adb shell am start -W -a android.intent.action.VIEW -d "file://$D/Summer%20song.mp3" -t audio/mpeg -n $P/.OpenActivity >/dev/null
 sleep 6; tap "Close"; sleep 3; shot music
 adb shell am force-stop $P
 echo "shots done"
