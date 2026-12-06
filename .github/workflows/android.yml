@@ -103,7 +103,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: bash android/tools/smoke.sh
+          # a commit that says [shots] takes the website's screenshots instead of the usual check
+          profile: ${{ contains(github.event.head_commit.message, '[shots]') && 'pixel_7' || '' }}
+          script: bash android/tools/${{ contains(github.event.head_commit.message, '[shots]') && 'shots' || 'smoke' }}.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
