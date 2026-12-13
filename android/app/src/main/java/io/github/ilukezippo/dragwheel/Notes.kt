@@ -12,7 +12,8 @@ import org.json.JSONObject
 import java.io.File
 
 /** A sticky note: its words, its colour, which home-screen widgets show it. */
-data class Note(val id: Long, val text: String, val color: Int, val updated: Long) {
+data class Note(val id: Long, val text: String, val color: Int, val updated: Long,
+                val spans: String = "", val dir: Int = 0) {          // bold, italic… (NoteFormat); 0 auto, 1 RTL, 2 LTR
     val title: String get() = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "Note"
     val body: String get() = text.trim().substringAfter('\n', "").trim()
 }
@@ -30,7 +31,8 @@ object Notes {
         val a = JSONArray(file(ctx).readText())
         (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
-            Note(o.getLong("id"), o.optString("text"), o.optInt("color", NOTE_COLORS[0]), o.optLong("updated"))
+            Note(o.getLong("id"), o.optString("text"), o.optInt("color", NOTE_COLORS[0]), o.optLong("updated"),
+                o.optString("spans"), o.optInt("dir"))
         }.sortedByDescending { it.updated }
     }.getOrDefault(emptyList())
 
@@ -39,7 +41,10 @@ object Notes {
     @Synchronized
     private fun saveAll(ctx: Context, notes: List<Note>) {
         val a = JSONArray()
-        notes.forEach { a.put(JSONObject().put("id", it.id).put("text", it.text).put("color", it.color).put("updated", it.updated)) }
+        notes.forEach {
+            a.put(JSONObject().put("id", it.id).put("text", it.text).put("color", it.color).put("updated", it.updated)
+                .put("spans", it.spans).put("dir", it.dir))
+        }
         val tmp = File(ctx.filesDir, "notes.json.tmp")
         tmp.writeText(a.toString())
         tmp.renameTo(file(ctx))
@@ -79,8 +84,21 @@ class NoteWidget : AppWidgetProvider() {
         fun draw(ctx: Context, mgr: AppWidgetManager, widgetId: Int) {
             val note = Notes.get(ctx, Notes.widgetNote(ctx, widgetId))
             val v = RemoteViews(ctx.packageName, R.layout.widget_note)
-            v.setTextViewText(R.id.note_title, note?.title ?: "Sticky note")
-            v.setTextViewText(R.id.note_text, note?.body ?: "Tap to write")
+            if (note == null) {
+                v.setTextViewText(R.id.note_title, "Sticky note")
+                v.setTextViewText(R.id.note_text, "Tap to write")
+            } else {
+                // the first line is the title; bold, ticks, numbers and direction as in the note
+                val all = NoteFormat.styled(note.text, note.spans, note.dir)
+                val str = all.toString()
+                var a = 0
+                while (a < str.length && str[a].isWhitespace()) a++
+                val nl = str.indexOf('\n', a).let { if (it < 0) str.length else it }
+                v.setTextViewText(R.id.note_title, if (a < nl) all.subSequence(a, nl) else "Note")
+                var b = nl
+                while (b < str.length && str[b].isWhitespace() && str[b] != '\u200F' && str[b] != '\u200E') b++
+                v.setTextViewText(R.id.note_text, if (b < str.length) all.subSequence(b, str.length) else "")
+            }
             val color = note?.color ?: NOTE_COLORS[0]
             if (android.os.Build.VERSION.SDK_INT >= 31)          // keeps the rounded corners
                 v.setColorStateList(R.id.note_root, "setBackgroundTintList", android.content.res.ColorStateList.valueOf(color))

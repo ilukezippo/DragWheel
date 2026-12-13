@@ -1,8 +1,27 @@
 package io.github.ilukezippo.dragwheel.ui
 
+import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.filled.FormatItalic
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.FormatStrikethrough
+import androidx.compose.material.icons.filled.FormatTextdirectionLToR
+import androidx.compose.material.icons.filled.FormatTextdirectionRToL
+import androidx.compose.material.icons.filled.FormatUnderlined
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.TextDecrease
+import androidx.compose.material.icons.filled.TextIncrease
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.viewinterop.AndroidView
+import io.github.ilukezippo.dragwheel.NoteFormat
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,24 +126,98 @@ private fun NoteCard(n: Note, onClick: () -> Unit) {
     }
 }
 
-/** Write a note; it saves as you type (and its widgets update). */
+/** The note's text box: Android's own editor, which can hold bold, underline… on parts of the text. */
+@SuppressLint("ViewConstructor")
+private class NoteEditText(ctx: android.content.Context, val onSel: () -> Unit) : android.widget.EditText(ctx) {
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        @Suppress("SENSELESS_COMPARISON") if (onSel != null) onSel()
+    }
+}
+
+/** Write a note; it saves as you type (and its widgets update). Format bar: B I U S, size, lists, direction. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NoteEditor(id: Long, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val start = remember { Notes.get(ctx, id) ?: Note(id, "", NOTE_COLORS[0], 0) }
-    var text by remember { mutableStateOf(start.text) }
     var color by remember { mutableStateOf(start.color) }
+    var dir by remember { mutableIntStateOf(start.dir) }
     var deleted by remember { mutableStateOf(false) }
-    LaunchedEffect(text, color) {
+    var version by remember { mutableIntStateOf(0) }          // the text or its styles changed: save soon
+    var sel by remember { mutableIntStateOf(0) }              // the selection moved: the B I U buttons light up
+    val box = remember {
+        NoteEditText(ctx) { sel++ }.apply {
+            background = null
+            setTextColor(0xDD000000.toInt())
+            setHintTextColor(0x88000000.toInt())
+            hint = "Write here…"
+            textSize = 17f
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            val p = (16 * resources.displayMetrics.density).toInt()
+            setPadding(p, p / 2, p, p)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            isSingleLine = false
+            val sp = android.text.SpannableStringBuilder(start.text)
+            NoteFormat.apply(sp, start.spans)
+            setText(sp, android.widget.TextView.BufferType.EDITABLE)
+        }
+    }
+    fun styles(): Note = start.copy(text = box.text.toString(), color = color, spans = NoteFormat.save(box.text), dir = dir)
+    // the direction: automatic (each line by its first letter), right to left, or left to right
+    LaunchedEffect(dir) {
+        box.textDirection = when (dir) { 1 -> android.view.View.TEXT_DIRECTION_RTL; 2 -> android.view.View.TEXT_DIRECTION_LTR
+            else -> android.view.View.TEXT_DIRECTION_FIRST_STRONG }
+        box.textAlignment = android.view.View.TEXT_ALIGNMENT_TEXT_START
+    }
+    DisposableEffect(box) {
+        var busy = false
+        var enterAt = -1
+        val w = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, before: Int, count: Int) {
+                // one new line typed (some keyboards send it together with the word before it)
+                if (!busy && s != null && count - before == 1 && count >= 1 && st + count <= s.length && s[st + count - 1] == '\n')
+                    enterAt = st + count
+            }
+            override fun afterTextChanged(e: android.text.Editable) {
+                if (!busy && enterAt >= 0) {                     // Enter in a list: the next ☐ / 2. comes by itself
+                    busy = true
+                    val at = enterAt; enterAt = -1
+                    val cur = NoteFormat.newLine(e, at)
+                    box.setSelection(cur.coerceIn(0, e.length))
+                    busy = false
+                }
+                version++
+            }
+        }
+        box.addTextChangedListener(w)
+        // a tap on ☐ ticks it, a tap on ○ picks it
+        box.setOnTouchListener { v, ev ->
+            if (ev.action == android.view.MotionEvent.ACTION_UP) {
+                val off = box.getOffsetForPosition(ev.x, ev.y)
+                if (off >= 0 && NoteFormat.tap(box.text, off)) { version++; v.performClick(); return@setOnTouchListener true }
+            }
+            false
+        }
+        onDispose { box.removeTextChangedListener(w) }
+    }
+    LaunchedEffect(version, color, dir) {
         delay(400)
-        if (!deleted) Notes.save(ctx, start.copy(text = text, color = color))
+        if (!deleted) Notes.save(ctx, styles())
     }
     DisposableEffect(Unit) {
         onDispose {
             if (deleted) return@onDispose
-            if (text.isBlank()) Notes.delete(ctx, id) else Notes.save(ctx, start.copy(text = text, color = color))
+            if (box.text.isBlank()) Notes.delete(ctx, id) else Notes.save(ctx, styles())
         }
+    }
+    fun restyle(f: (android.text.Editable, Int, Int) -> Unit) {
+        val a = box.selectionStart.coerceAtLeast(0); val b = box.selectionEnd.coerceAtLeast(0)
+        f(box.text, minOf(a, b), maxOf(a, b))
+        box.invalidate(); box.requestLayout()
+        version++; sel++
     }
     Scaffold(
         containerColor = Color(color),
@@ -148,19 +241,55 @@ fun NoteEditor(id: Long, onClose: () -> Unit) {
             )
         },
     ) { pad ->
-        TextField(
-            value = text, onValueChange = { text = it },
-            placeholder = { Text("Write here…", color = Color(0x88000000)) },
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Ink,
-                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            ),
-            textStyle = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.fillMaxSize().padding(pad).imePadding(),
-        )
+        Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
+            AndroidView(factory = { box }, modifier = Modifier.weight(1f).fillMaxWidth())
+            // the format bar, above the keyboard
+            @Suppress("UNUSED_EXPRESSION") sel
+            val t = box.text
+            val a = minOf(box.selectionStart, box.selectionEnd).coerceAtLeast(0)
+            val b = maxOf(box.selectionStart, box.selectionEnd).coerceAtLeast(0)
+            Row(
+                Modifier.fillMaxWidth().background(Color(0x14000000)).horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FmtButton(Icons.Default.FormatBold, "Bold", NoteFormat.has(t, NoteFormat.Style.BOLD, a, b)) {
+                    restyle { e, x, y -> NoteFormat.toggle(e, NoteFormat.Style.BOLD, x, y) } }
+                FmtButton(Icons.Default.FormatItalic, "Italic", NoteFormat.has(t, NoteFormat.Style.ITALIC, a, b)) {
+                    restyle { e, x, y -> NoteFormat.toggle(e, NoteFormat.Style.ITALIC, x, y) } }
+                FmtButton(Icons.Default.FormatUnderlined, "Underline", NoteFormat.has(t, NoteFormat.Style.UNDERLINE, a, b)) {
+                    restyle { e, x, y -> NoteFormat.toggle(e, NoteFormat.Style.UNDERLINE, x, y) } }
+                FmtButton(Icons.Default.FormatStrikethrough, "Strikethrough", NoteFormat.has(t, NoteFormat.Style.STRIKE, a, b)) {
+                    restyle { e, x, y -> NoteFormat.toggle(e, NoteFormat.Style.STRIKE, x, y) } }
+                FmtButton(Icons.Default.TextIncrease, "Bigger text", false) { restyle { e, x, y -> NoteFormat.size(e, x, y, true) } }
+                FmtButton(Icons.Default.TextDecrease, "Smaller text", false) { restyle { e, x, y -> NoteFormat.size(e, x, y, false) } }
+                FmtDivider()
+                FmtButton(Icons.Default.CheckBox, "Checklist", false) {
+                    restyle { e, x, y -> NoteFormat.toggleList(e, x, y, NoteFormat.Kind.CHECK) } }
+                FmtButton(Icons.Default.RadioButtonChecked, "Choices", false) {
+                    restyle { e, x, y -> NoteFormat.toggleList(e, x, y, NoteFormat.Kind.RADIO) } }
+                FmtButton(Icons.AutoMirrored.Filled.FormatListBulleted, "Bullets", false) {
+                    restyle { e, x, y -> NoteFormat.toggleList(e, x, y, NoteFormat.Kind.BULLET) } }
+                FmtButton(Icons.Default.FormatListNumbered, "Numbering", false) {
+                    restyle { e, x, y -> NoteFormat.toggleList(e, x, y, NoteFormat.Kind.NUMBER) } }
+                FmtDivider()
+                FmtButton(Icons.Default.FormatTextdirectionRToL, "Right to left", dir == 1) { dir = if (dir == 1) 0 else 1 }
+                FmtButton(Icons.Default.FormatTextdirectionLToR, "Left to right", dir == 2) { dir = if (dir == 2) 0 else 2 }
+            }
+        }
     }
 }
+
+@Composable
+private fun FmtButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, click: () -> Unit) {
+    IconButton(onClick = click, modifier = Modifier.size(44.dp)
+        .then(if (on) Modifier.padding(4.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x26000000)) else Modifier)) {
+        Icon(icon, label, tint = Ink)
+    }
+}
+
+@Composable
+private fun FmtDivider() = Box(Modifier.padding(horizontal = 4.dp).size(width = 1.dp, height = 24.dp).background(Color(0x33000000)))
 
 /** Adding the widget: which note should it show? */
 @OptIn(ExperimentalMaterial3Api::class)

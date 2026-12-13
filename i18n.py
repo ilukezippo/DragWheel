@@ -884,3 +884,9 @@ for _code, _vals in _sp121.T.items():
 
 EN.update({"MiddleMouse": "Middle click", "Mouse4": "Mouse back", "Mouse5": "Mouse forward",
            "LeftClick": "Left click", "RightClick": "Right click"})
+
+from locales import notes13 as _nt13  # noqa: E402
+
+for _code, _vals in _nt13.T.items():
+    assert len(_vals) == len(_nt13.KEYS), _code
+    T[_code].update(dict(zip(_nt13.KEYS, _vals)))
