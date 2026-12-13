@@ -1,5 +1,12 @@
 # DragWheel for Android: changelog
 
+## 1.0.1
+
+- **Sticky notes, formatted like Word:** a format bar above the keyboard — bold, italic, underline, strikethrough, bigger and smaller text (on what you select, or on what you type next)
+- **Lists in notes:** a checklist (tap ☐ to tick it ☑), choices (○ — tap one to pick it), bullets and numbering. Enter starts the next item, and Enter on an empty item ends the list
+- **Right to left / left to right** for each note. Left alone, every line follows its own language, so Arabic lines sit on the right
+- The note widget shows the formatting too
+
 ## 1.0.0
 
 The first version: DragWheel on your phone, as a file manager that converts and edits.

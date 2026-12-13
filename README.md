@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.0/DragWheel-Android-1.0.0.apk"><img src="assets/download-android-button.svg" width="340" alt="Download DragWheel for Android"></a>
+  <a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.1/DragWheel-Android-1.0.1.apk"><img src="assets/download-android-button.svg" width="340" alt="Download DragWheel for Android"></a>
 </p>
 
 <p align="center">
@@ -71,7 +71,7 @@ DragWheel on your phone: a **file manager that converts and edits**. Browse your
   <img src="docs/img/android-notes.webp" width="200" alt="Sticky notes, also as home-screen widgets">
 </p>
 
-<p align="center"><a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.0/DragWheel-Android-1.0.0.apk"><img src="assets/download-android-button.svg" width="340" alt="Download DragWheel for Android"></a></p>
+<p align="center"><a href="https://github.com/ilukezippo/DragWheel/releases/download/android-v1.0.1/DragWheel-Android-1.0.1.apk"><img src="assets/download-android-button.svg" width="340" alt="Download DragWheel for Android"></a></p>
 
 Android 9 or newer. Its source is in [android/](android), with its own [changelog](android/CHANGELOG.md).
 
@@ -99,6 +99,10 @@ Results are saved next to the original (`photo.webp`, `clip compressed.mp4`, …
 **Other ways to open it:** shake the mouse while dragging, select files and press **Ctrl + Alt + Space**, or right-click → **DragWheel** (on Windows 11: *Show more options*, or turn on the full menu in Settings → Everyday). Then pick with the mouse, the scroll wheel, or the arrow keys + Enter. Tab switches wheels, Esc closes.
 
 All keys can be changed in **Settings** (tray icon → Settings).
+
+## What's new in 1.2.5
+
+- **Sticky notes, formatted like Word:** bold, italic, underline, strikethrough and text size; checklists you tick, choices, bullets and numbering; right-to-left or left-to-right. Also on Android
 
 ## What's new in 1.2.4
 

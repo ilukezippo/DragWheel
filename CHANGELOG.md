@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.5 — December 2026
+
+### New
+- **Sticky notes, formatted like Word:** a format bar at the bottom of every note — **bold**, *italic*, underline, strikethrough, bigger and smaller text (Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+] and Ctrl+[)
+- **Lists in notes:** a checklist (click ☐ to tick it ☑), choices (○ — click one to pick it), bullets and numbering. Enter starts the next item by itself, and Enter on an empty item ends the list
+- **Right to left / left to right** buttons for each note. Left alone, every line follows its own language, so Arabic lines sit on the right
+- The note's file stays plain text: the formatting is kept by DragWheel next to it
+
 ## 1.2.4 — December 2026
 
 ### New

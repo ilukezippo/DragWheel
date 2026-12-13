@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.ilukezippo.dragwheel"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         ndk { abiFilters += listOf("arm64-v8a") }   // FFmpeg for 64-bit phones (every phone of the last years)
     }
 
