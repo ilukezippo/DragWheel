@@ -1242,23 +1242,24 @@ class DragWheelApp(QObject):
                                                                and not (target.link or {}).get("live"))):
                 # YouTube is making this connection prove it isn't a robot (yt-dlp can't); your browser can, so
                 # the video plays there, in a small window kept on top like a float — from where the float was
+                burl = url
                 winsys.log(f"link: YouTube robot check, playing in the browser instead: {url}")
                 if quiet and target is not None:
                     secs = int(getattr(target, "_resume_ms", 0) or 0) // 1000
                     if secs > 5:
-                        url = url.split("&t=")[0] + ("&" if "?" in url else "?") + f"t={secs}s"
+                        burl = url.split("&t=")[0] + ("&" if "?" in url else "?") + f"t={secs}s"
                     target.close()                     # its link stopped working: the browser takes over
                 self.toast.show_msg(tr("Playing in your browser"),
                                     tr("YouTube wants to check this connection isn't a robot, so this video plays "
                                        "in a small browser window on top. Floats play YouTube again when YouTube "
                                        "stops asking."), "info", 9000)
-                pin = winsys.open_mini_browser(url)
-                if pin is not None:
+                pin_top = winsys.open_mini_browser(burl)
+                if pin_top is not None:
                     tries = {"n": 0}
 
                     def keep_on_top():
                         tries["n"] += 1
-                        if not pin() and tries["n"] < 20:
+                        if not pin_top() and tries["n"] < 20:
                             QTimer.singleShot(500, keep_on_top)
                     QTimer.singleShot(800, keep_on_top)
                 if target is not None and target in self.floats and (target.link or {}).get("pending"):
