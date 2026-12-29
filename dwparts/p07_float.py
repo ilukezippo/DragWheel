@@ -2055,7 +2055,9 @@ class FloatWindow(QWidget):
         self.player.play()
 
     def _on_media_error(self, *_a):
-        if self._live() and self.player is not None:
+        if self.player is None:                            # the error came twice: already handled
+            return
+        if self._live():
             import time
             if time.monotonic() - getattr(self, "_live_fixing", 0) < 8:      # one reconnect at a time
                 return

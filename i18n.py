@@ -890,3 +890,9 @@ from locales import notes13 as _nt13  # noqa: E402
 for _code, _vals in _nt13.T.items():
     assert len(_vals) == len(_nt13.KEYS), _code
     T[_code].update(dict(zip(_nt13.KEYS, _vals)))
+
+from locales import yt125 as _yt125  # noqa: E402
+
+for _code, _vals in _yt125.T.items():
+    assert len(_vals) == len(_yt125.KEYS), _code
+    T[_code].update(dict(zip(_yt125.KEYS, _vals)))

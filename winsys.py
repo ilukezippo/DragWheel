@@ -1446,3 +1446,66 @@ def url_shortcut_icon(path: str):
         return f, int(sec.get("IconIndex", "0") or 0)
     except Exception:
         return None
+
+
+
+# ---------------------------------------------------------------- a video in a small browser window, on top
+def browser_exe() -> str | None:
+    """Chrome, Edge or Brave, whichever is installed (Chrome first: it's where you're signed in to YouTube)."""
+    if sys.platform != "win32":
+        return None
+    import winreg
+    for exe in ("chrome.exe", "msedge.exe", "brave.exe"):
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(root, rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe}") as k:
+                    p = winreg.QueryValue(k, None)
+                if p and Path(p.strip('"')).exists():
+                    return p.strip('"')
+            except OSError:
+                pass
+    return None
+
+
+def _top_windows() -> dict:
+    """Visible top-level windows: {hwnd: title}."""
+    out = {}
+    if sys.platform != "win32":
+        return out
+    user32 = ctypes.windll.user32
+    proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def each(h, _l):
+        if user32.IsWindowVisible(h):
+            out[int(h)] = window_title(int(h))
+        return True
+    user32.EnumWindows(proc(each), 0)
+    return out
+
+
+def open_mini_browser(url: str, w: int = 640, h: int = 400):
+    """Open the page in the browser as a small app window (no tabs or address bar) at the bottom right, and
+    return a function that finds that window and keeps it on top (call it again until it says True)."""
+    exe = browser_exe()
+    if not exe:
+        os.startfile(url)
+        return None
+    before = set(_top_windows())
+    from PySide6.QtGui import QGuiApplication
+    area = QGuiApplication.primaryScreen().availableGeometry()
+    ratio = QGuiApplication.primaryScreen().devicePixelRatio() or 1
+    x = int((area.right() - w - 24) * ratio)
+    y = int((area.bottom() - h - 24) * ratio)
+    subprocess.Popen([exe, f"--app={url}", f"--window-size={int(w * ratio)},{int(h * ratio)}",
+                      f"--window-position={x},{y}"], creationflags=0x08000000)
+
+    def pin() -> bool:
+        new = [hw for hw, t in _top_windows().items() if hw not in before and t]
+        mine = [hw for hw in new if window_class(hw).startswith("Chrome_WidgetWin")]
+        if not mine:
+            return False
+        HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE = -1, 0x0002, 0x0001
+        ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(mine[0]), ctypes.c_void_p(HWND_TOPMOST), 0, 0, 0, 0,
+                                          SWP_NOMOVE | SWP_NOSIZE)
+        return True
+    return pin

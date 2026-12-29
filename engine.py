@@ -843,6 +843,19 @@ def _pick_formats(info, max_h=1080, live=False) -> dict:
     return out or {}
 
 
+BOT_CHECK_MSG = "YouTube wants to check this connection isn't a robot"
+
+
+class BotCheck(ConversionError):
+    """YouTube asks this connection to sign in to prove it isn't a robot (it does this to some home connections
+    for a while). yt-dlp can't get past it; the video can still play in a real browser."""
+
+
+def _bot_check(err_lines) -> bool:
+    t = " ".join(err_lines).lower()
+    return "not a bot" in t or "sign in to confirm" in t
+
+
 def resolve_link(url, quality=None, _updated=False) -> dict:
     """Turn a page link into something the float can play: {"url", "title", "page", "live"?, "audio"?, "headers", …}.
     Direct media links play as they are; other sites go through yt-dlp (QuickJS solves YouTube's player
@@ -910,6 +923,8 @@ def resolve_link(url, quality=None, _updated=False) -> dict:
         errs = [x for x in err if x.startswith("ERROR")] or err
         last = (errs[-1] if errs else "Couldn't open this link").replace("ERROR: ", "")
         _link_log(f"yt-dlp: {last} | " + " | ".join(x for x in err if "WARNING" in x)[:600])
+        if youtube and _bot_check(err):                  # updating yt-dlp doesn't help with this one
+            raise BotCheck(BOT_CHECK_MSG)
         if not _updated:                               # sites change: update yt-dlp once and retry
             u = subprocess.run([exe, "-U"], capture_output=True, timeout=120, stdin=subprocess.DEVNULL,
                                cwd=tempfile.gettempdir(), creationflags=NO_WINDOW)
