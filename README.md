@@ -100,6 +100,10 @@ Results are saved next to the original (`photo.webp`, `clip compressed.mp4`, …
 
 All keys can be changed in **Settings** (tray icon → Settings).
 
+## What's new in 1.2.6
+
+- **YouTube in Float keeps working when YouTube asks to "confirm you're not a bot":** the video plays in a small browser window kept on top instead, and a crash when a float's video stopped working is fixed
+
 ## What's new in 1.2.5
 
 - **Sticky notes, formatted like Word:** bold, italic, underline, strikethrough and text size; checklists you tick, choices, bullets and numbering; right-to-left or left-to-right. Also on Android

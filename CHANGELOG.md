@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.6 — December 2026
+
+### Fixed
+- **YouTube in Float when YouTube asks "confirm you're not a bot":** YouTube sometimes blocks a home connection for a while, and then no tool can fetch its videos. DragWheel now notices, says so, and plays the video in a small Chrome (or Edge) window kept on top, where you're signed in. A float already playing carries on there from the same moment. Floats play YouTube again once YouTube stops asking
+- DragWheel no longer updates yt-dlp on every link while YouTube is blocking (it doesn't help), so you hear back about 10 seconds sooner
+- A crash when a float's video stopped working
+
 ## 1.2.5 — December 2026
 
 ### New
